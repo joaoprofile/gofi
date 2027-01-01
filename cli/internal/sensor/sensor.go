@@ -32,6 +32,10 @@ import (
 // Timeout bounds one stage: a test suite that hangs must not hold the run.
 var Timeout = 20 * time.Minute
 
+// waitDelay is how long a stage that was cut — its timeout, the run
+// cancelled — is given to end before its pipes are closed under it.
+const waitDelay = 5 * time.Second
+
 // maxFindings is how many findings a stage keeps: the first ones are what a
 // fix starts from, and a turn has no room for a thousand.
 const maxFindings = 30
@@ -40,7 +44,10 @@ const maxFindings = 30
 type Runner struct {
 	Root string
 	// Commands are each stage's, from the pack and loop.sensors; a stage
-	// with none is recorded as not checked — never as passed.
+	// with none is recorded as not checked — never as passed. A key
+	// <stage>:<surface> — build:frontend — is that stage's command for one
+	// UI surface: the stage runs its own and every surface's, each read in
+	// its own format, and fails when any does (0004, O7).
 	Commands map[string]pack.Command
 	// Env is added to the commands' environment.
 	Env []string
@@ -48,53 +55,102 @@ type Runner struct {
 	// they passed on: the same command on the same tree is not run again —
 	// the sense after a turn that ended on a green verify.
 	Cache bool
+	// LeavesOut are the folders a command does not read, by its key: an edit
+	// there keeps its green. The backend's pack compiles and tests the
+	// backend: a screen changed does not run it again (0004, O9).
+	LeavesOut map[string][]string
 }
 
 // cacheable are the stages worth remembering: the ones that compile and
 // run the project. The others are gofi's own, and quick.
 var cacheable = map[string]bool{"build": true, "static": true, "test": true}
 
-// Run runs the stages in order and stops at the first that fails.
+// waitsFor is the stage another one reads the result of: failed, the other
+// would say what is already said, or read a report that is not there. Every
+// stage waits for the build, and the build for integrity.
+var waitsFor = map[string]string{"trace": "graph", "coverage": "test"}
+
+// gates are the stages nothing after them means anything without.
+var gates = []string{"integrity", "build", loop.StageDependencies}
+
+// Run runs the stages in order, one at a time. One that fails does not hide
+// the others: what each refused comes back in one round, not a turn of an
+// agent for each (0004, O9). Only integrity and the build stop the run — code
+// that does not compile has nothing else to say —, and a stage is left out
+// when the one it reads failed.
 func (r Runner) Run(ctx context.Context, stages []string) loop.SensorResult {
 	var res loop.SensorResult
 	var notes []string
-	tree, passed := "", map[string]string{}
-	if r.Cache {
-		tree = r.treeKey(ctx)
-		passed = r.loadPassed()
+	var outputs []string
+	trees := map[string]string{}
+	tree := func(name string) string {
+		if !r.Cache {
+			return ""
+		}
+		out := r.LeavesOut[name]
+		at := strings.Join(out, "\x00")
+		if _, ok := trees[at]; !ok {
+			trees[at] = r.treeKey(ctx, out)
+		}
+		return trees[at]
 	}
 	for _, stage := range stages {
-		c, ok := r.Commands[stage]
-		if !ok || strings.TrimSpace(c.Run) == "" {
+		if on := waitsFor[stage]; on != "" && slices.Contains(res.Failed, on) {
+			notes = append(notes, stage+": não rodou — depende de "+on+", que falhou")
+			continue
+		}
+		parts := r.parts(stage)
+		if len(parts) == 0 {
 			notes = append(notes, stage+": não verificado — sem comando no pack nem em loop.sensors")
 			continue
 		}
-		key := ""
-		if tree != "" && cacheable[stage] {
-			key = hashOf(c.Run, c.Format, c.Report, tree)
-			if passed[stage] == key {
-				notes = append(notes, stage+": verde na mesma árvore — não rodou de novo")
-				continue
+		failedHere := false
+		var found []loop.SensorFinding
+		for _, name := range parts {
+			c := r.Commands[name]
+			key := ""
+			if cacheable[stage] && tree(name) != "" {
+				key = hashOf(name, c.Run, c.Format, c.Report, tree(name))
+				if r.passed(key) {
+					notes = append(notes, name+": verde na mesma árvore — não rodou de novo")
+					res.Timings = append(res.Timings, loop.StageTime{Stage: name, Cached: true})
+					continue
+				}
 			}
-		}
-		findings, output, failed := r.stage(ctx, stage, c)
-		if key != "" {
+			started := time.Now()
+			findings, output, failed := r.stage(ctx, stage, c)
+			res.Timings = append(res.Timings, loop.StageTime{Stage: name, Seconds: time.Since(started).Seconds()})
 			if failed {
-				delete(passed, stage)
-			} else {
-				passed[stage] = key
+				failedHere = true
+				found = append(found, findings...)
+				outputs = append(outputs, name+": "+c.Run+"\n"+output)
+			} else if key != "" {
+				r.keepPassed(key)
 			}
-			r.savePassed(passed)
 		}
-		if failed {
-			res.Failed = []string{stage}
-			res.Findings = findings
-			res.Output = strings.Join(append(notes, stage+": "+c.Run+"\n"+output), "\n")
-			return res
+		if failedHere {
+			res.Failed = append(res.Failed, stage)
+			res.Findings = append(res.Findings, cap30(found)...)
+			if slices.Contains(gates, stage) || ctx.Err() != nil {
+				break
+			}
 		}
 	}
-	res.Output = strings.Join(notes, "\n")
+	res.Output = strings.Join(append(notes, outputs...), "\n")
 	return res
+}
+
+// parts are the commands of a stage, by their key: the stage's own, then
+// each surface's, in name order. A key with no command is left out.
+func (r Runner) parts(stage string) []string {
+	var out []string
+	for name, c := range r.Commands {
+		if (name == stage || strings.HasPrefix(name, stage+":")) && strings.TrimSpace(c.Run) != "" {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // stage runs one command and reads its report. A stage fails when the
@@ -112,6 +168,11 @@ func (r Runner) stage(ctx context.Context, stage string, c pack.Command) ([]loop
 		_ = os.Remove(p)
 	}
 	cmd := exec.CommandContext(sctx, shell, flag, c.Run)
+	// The shell is not the stage: what it started — the test runner, the
+	// compiler — holds the pipes after the shell is gone, and the run would
+	// wait for it past the timeout (0004, Fase 0).
+	ownGroup(cmd)
+	cmd.WaitDelay = waitDelay
 	cmd.Dir = r.Root
 	cmd.Env = append(os.Environ(), r.Env...)
 	var stdout, stderr bytes.Buffer
@@ -511,32 +572,52 @@ func tail(s string, max int) string {
 	return "…\n" + s[len(s)-max:]
 }
 
-// passedFile is where the stages that passed are remembered, in the tree
-// they ran on.
-func (r Runner) passedFile() string {
-	return filepath.Join(r.Root, ".gofi", "cache", "sensors.json")
+// passedDir is where the commands that passed are remembered: a file for
+// each, named by the command and the tree it passed on. Runs side by side
+// share it — a worktree links .gofi/cache to the project's —, and with a
+// file each none of them writes over what another remembered.
+func (r Runner) passedDir() string {
+	return filepath.Join(r.Root, ".gofi", "cache", "sensors")
 }
 
-func (r Runner) loadPassed() map[string]string {
-	m := map[string]string{}
-	if b, err := os.ReadFile(r.passedFile()); err == nil {
-		_ = json.Unmarshal(b, &m)
-	}
-	return m
+func (r Runner) passed(key string) bool {
+	_, err := os.Stat(filepath.Join(r.passedDir(), key))
+	return err == nil
 }
 
-func (r Runner) savePassed(m map[string]string) {
-	b, _ := json.Marshal(m)
-	if err := os.MkdirAll(filepath.Dir(r.passedFile()), 0o755); err == nil {
-		_ = os.WriteFile(r.passedFile(), b, 0o644)
+// passedFor is how long a green is remembered: past it nobody goes back to
+// that tree.
+const passedFor = 7 * 24 * time.Hour
+
+func (r Runner) keepPassed(key string) {
+	dir := r.passedDir()
+	if os.MkdirAll(dir, 0o755) != nil {
+		return
+	}
+	_ = os.WriteFile(filepath.Join(dir, key), nil, 0o644)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > passedFor {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
 	}
 }
+
+// notOfTheTree are the folders no command of the project reads: gofi's own,
+// with the index a turn rebuilds, and the memory it closes with — a green
+// verify stands after either is written.
+var notOfTheTree = []string{".gofi", ".claude/memory"}
 
 // treeKey is the tree as git sees it — the commit, what changed since, and
-// the files git does not track yet —, so any edit anywhere is a new key. The
-// reports the stages write and gofi's own folder are not of the tree.
+// the files git does not track yet —, so any edit outside the folders left
+// out is a new key. The reports the stages write are not of the tree.
 // Empty outside git: then nothing is remembered.
-func (r Runner) treeKey(ctx context.Context) string {
+func (r Runner) treeKey(ctx context.Context, leaveOut []string) string {
+	leaveOut = append(slices.Clone(notOfTheTree), leaveOut...)
+	spec := []string{"diff", "HEAD", "--binary", "--", ":/"}
+	for _, dir := range leaveOut {
+		spec = append(spec, ":(exclude)"+dir)
+	}
 	git := func(args ...string) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.Root}, args...)...)
 		return cmd.Output()
@@ -545,7 +626,7 @@ func (r Runner) treeKey(ctx context.Context) string {
 	if err != nil {
 		return ""
 	}
-	diff, err := git("diff", "HEAD", "--binary")
+	diff, err := git(spec...)
 	if err != nil {
 		return ""
 	}
@@ -561,7 +642,7 @@ func (r Runner) treeKey(ctx context.Context) string {
 	h.Write(head)
 	h.Write(diff)
 	for _, f := range strings.Split(string(untracked), "\x00") {
-		if f == "" || strings.HasPrefix(f, ".gofi/") {
+		if f == "" || slices.ContainsFunc(leaveOut, func(dir string) bool { return strings.HasPrefix(f, strings.TrimSuffix(dir, "/")+"/") }) {
 			continue
 		}
 		abs := filepath.Join(r.Root, filepath.FromSlash(f))

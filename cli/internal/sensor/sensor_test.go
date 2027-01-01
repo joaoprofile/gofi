@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -238,8 +239,14 @@ func TestAGreenStageIsNotRunAgainOnTheSameTree(t *testing.T) {
 		"build": {Run: "printf . >> " + counter + " && printf '<x/>' > out.xml", Format: pack.FormatExit, Report: "out.xml"},
 	}}
 	for i := 0; i < 2; i++ {
-		if res := r.Run(context.Background(), []string{"build"}); len(res.Failed) > 0 {
+		res := r.Run(context.Background(), []string{"build"})
+		if len(res.Failed) > 0 {
 			t.Fatalf("failed: %+v", res)
+		}
+		// Each stage says what it cost: the time it took, or that the cache
+		// spared it.
+		if ts := res.Timings; len(ts) != 1 || ts[0].Stage != "build" || ts[0].Cached != (i == 1) || ts[0].Cached && ts[0].Seconds != 0 {
+			t.Fatalf("timings of run %d: %+v", i+1, ts)
 		}
 	}
 	if runs() != 1 {
@@ -255,5 +262,132 @@ func TestAGreenStageIsNotRunAgainOnTheSameTree(t *testing.T) {
 	r.Run(context.Background(), []string{"build"})
 	if runs() != 4 {
 		t.Fatalf("a failure was remembered: %d", runs())
+	}
+}
+
+// A stage runs its own command and each surface's, in name order, each read
+// in its own format; it fails when any of them does, with what every one
+// refused — the ones that follow the first failure too — and the next stage
+// is not reached (0004, O7).
+func TestAStageRunsEverySurfacesCommand(t *testing.T) {
+	root := t.TempDir()
+	r := Runner{Root: root, Commands: map[string]pack.Command{
+		"build":          {Run: "echo 'backend/a.go:3:1: undefined: x' && exit 1", Format: pack.FormatLines},
+		"build:admin":    {Run: "true", Format: pack.FormatExit},
+		"build:frontend": {Run: "echo 'src/App.tsx(7,2): error TS2304: nope' && exit 2", Format: pack.FormatLines},
+		"build:mobile":   {Run: "  ", Format: pack.FormatExit},
+		"test":           {Run: "echo reached > reached", Format: pack.FormatExit},
+		"test:frontend":  {Run: "echo reached > reached", Format: pack.FormatExit},
+	}}
+	res := r.Run(context.Background(), []string{"build", "test"})
+	if len(res.Failed) != 1 || res.Failed[0] != "build" {
+		t.Fatalf("failed = %v", res.Failed)
+	}
+	var got []string
+	for _, f := range res.Findings {
+		got = append(got, f.Stage+" "+f.File)
+	}
+	if strings.Join(got, ",") != "build backend/a.go,build src/App.tsx" {
+		t.Errorf("findings = %v", got)
+	}
+	var ran []string
+	for _, ts := range res.Timings {
+		ran = append(ran, ts.Stage)
+	}
+	if strings.Join(ran, ",") != "build,build:admin,build:frontend" {
+		t.Errorf("ran = %v", ran)
+	}
+	if _, err := os.Stat(filepath.Join(root, "reached")); err == nil {
+		t.Error("the next stage ran after a failed one")
+	}
+	// A stage only a surface has a command for is checked by it.
+	only := Runner{Root: root, Commands: map[string]pack.Command{"test:frontend": {Run: "true", Format: pack.FormatExit}}}
+	if res := only.Run(context.Background(), []string{"build", "test"}); len(res.Failed) != 0 || len(res.Timings) != 1 || res.Timings[0].Stage != "test:frontend" || !strings.Contains(res.Output, "build: não verificado") {
+		t.Errorf("a stage of one surface: %+v", res)
+	}
+}
+
+// What every stage refused comes in one round. Only what means nothing
+// without another is left out: everything after a build that failed, the
+// trace without the graph, the coverage without the tests.
+func TestOneRoundSaysWhatEveryStageRefused(t *testing.T) {
+	ran := func(fails ...string) (string, []string, string) {
+		root := t.TempDir()
+		r := Runner{Root: root, Commands: map[string]pack.Command{}}
+		stages := []string{"integrity", "build", "static", "test", "graph", "trace", "security", "coverage"}
+		for _, s := range stages {
+			run := "true"
+			if slices.Contains(fails, s) {
+				run = "echo " + s + " refused && exit 1"
+			}
+			r.Commands[s] = pack.Command{Run: run, Format: pack.FormatExit}
+		}
+		res := r.Run(context.Background(), stages)
+		var names []string
+		for _, ts := range res.Timings {
+			names = append(names, ts.Stage)
+		}
+		if len(res.Findings) != len(res.Failed) {
+			t.Errorf("findings %v of %v", res.Findings, res.Failed)
+		}
+		return strings.Join(names, " "), res.Failed, res.Output
+	}
+	if got, failed, _ := ran("static", "test", "security"); got != "integrity build static test graph trace security" || !slices.Equal(failed, []string{"static", "test", "security"}) {
+		t.Errorf("ran %s, failed %v", got, failed)
+	}
+	if got, failed, out := ran("graph"); got != "integrity build static test graph security coverage" || len(failed) != 1 || !strings.Contains(out, "trace: não rodou") {
+		t.Errorf("ran %s, failed %v\n%s", got, failed, out)
+	}
+	if got, _, _ := ran("build", "test"); got != "integrity build" {
+		t.Errorf("after a build that failed: %s", got)
+	}
+	if got, _, _ := ran("integrity"); got != "integrity" {
+		t.Errorf("after integrity failed: %s", got)
+	}
+}
+
+// An edit where a command does not read keeps its green: a screen's, for the
+// backend's tests; the memory and gofi's index, for every one.
+func TestAnEditElsewhereKeepsTheGreen(t *testing.T) {
+	root := t.TempDir()
+	counter := filepath.Join(t.TempDir(), "runs")
+	put := func(p, body string) {
+		p = filepath.Join(root, p)
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		_ = os.WriteFile(p, []byte(body), 0o644)
+	}
+	for _, p := range []string{"backend/a.go", "frontend/a.tsx", ".claude/memory/m.md", ".gofi/index/g.json", "go.work"} {
+		put(p, "1")
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "-A", "-f"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	r := Runner{Root: root, Cache: true, LeavesOut: map[string][]string{"test": {"frontend"}}, Commands: map[string]pack.Command{
+		"test":          {Run: "printf b >> " + counter, Format: pack.FormatExit},
+		"test:frontend": {Run: "printf f >> " + counter, Format: pack.FormatExit},
+	}}
+	ran := func() string {
+		_ = os.Remove(counter)
+		r.Run(context.Background(), []string{"test"})
+		b, _ := os.ReadFile(counter)
+		return string(b)
+	}
+	if got := ran(); got != "bf" {
+		t.Fatalf("first: %q", got)
+	}
+	for _, c := range []struct{ file, want string }{
+		{".claude/memory/m.md", ""}, {".gofi/index/g.json", ""}, {"frontend/a.tsx", "f"}, {"frontend/new.tsx", "f"}, {"backend/a.go", "bf"}, {"go.work", "bf"},
+	} {
+		put(c.file, "2")
+		if got := ran(); got != c.want {
+			t.Errorf("%s edited: ran %q, want %q", c.file, got, c.want)
+		}
+	}
+	// Back on a tree it was green on, it still is.
+	put("go.work", "1")
+	if got := ran(); got != "" {
+		t.Errorf("a tree already green: %q", got)
 	}
 }
