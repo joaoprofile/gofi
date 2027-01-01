@@ -126,12 +126,22 @@ func (p *Plan) layerOf(file string, isTest func(string) bool) string {
 // nobody.
 func (r *Runner) due(s *State) []string {
 	all := s.Plan.layers()
-	var files []string
+	var files, out []string
+	owned := false
 	if s.Sensor != nil && len(s.Sensor.Failed) > 0 {
 		if len(s.Sensor.Findings) == 0 {
 			return all
 		}
 		for _, f := range s.Sensor.Findings {
+			// A dependency is its manifest's layer's to do without; one the
+			// plan has no task for is dispatched without it (facts).
+			if l := s.manifestLayer(f.File); f.Stage == StageDependencies && l != "" {
+				owned = true
+				if slices.Contains(all, l) && !slices.Contains(out, l) {
+					out = append(out, l)
+				}
+				continue
+			}
 			// A requirement nothing implements is the work of the tasks
 			// that realize it; a scenario with no test, the test role's.
 			switch TraceGap(f) {
@@ -156,14 +166,13 @@ func (r *Runner) due(s *State) []string {
 			files = append(files, f.File)
 		}
 	}
-	if len(files) == 0 {
+	if len(files) == 0 && !owned {
 		return all
 	}
-	var out []string
 	for _, f := range files {
 		l := ""
 		if f != "" {
-			l = s.Plan.layerOf(f, r.IsTest)
+			l = s.Plan.layerOf(f, r.isTest(s))
 		}
 		if l == "" {
 			return all
@@ -234,8 +243,9 @@ func (r *Runner) testsDue(s *State) bool {
 			}
 		}
 	}
+	isTest := r.isTest(s)
 	for _, f := range s.Open {
-		if f.File != "" && r.IsTest != nil && r.IsTest(f.File) {
+		if f.File != "" && isTest != nil && isTest(f.File) {
 			return true
 		}
 	}
@@ -257,11 +267,12 @@ func (r *Runner) testsOnly(s *State) bool {
 		}
 		return true
 	}
-	if len(s.Open) == 0 || r.IsTest == nil {
+	isTest := r.isTest(s)
+	if len(s.Open) == 0 || isTest == nil {
 		return false
 	}
 	for _, f := range s.Open {
-		if f.File == "" || !r.IsTest(f.File) {
+		if f.File == "" || !isTest(f.File) {
 			return false
 		}
 	}
@@ -297,4 +308,23 @@ func byLayer(roles []role.Role, p *Plan) {
 		return len(order)
 	}
 	slices.SortStableFunc(roles, func(a, b role.Role) int { return rank(a) - rank(b) })
+}
+
+// guides are the summaries of the SDK a role that implements starts from:
+// those of its layer when the plan gives it tasks, those of every layer when
+// one role implements them all. None for a role whose layer the language has
+// no summary of — the screen, the infrastructure.
+func (r *Runner) guides(rl role.Role, s *State) []string {
+	if rl.Contract.Stage != "implement" {
+		return nil
+	}
+	own := r.Guides[rl.Contract.Layer]
+	if len(own) == 0 || s.Plan != nil {
+		return own
+	}
+	var all []string
+	for _, l := range role.Layers {
+		all = append(all, r.Guides[l]...)
+	}
+	return all
 }

@@ -24,6 +24,8 @@ nodes:
   # a linter of secrets, a coverage gate, in SARIF —, and are not checked
   # when it names nothing (S7). integrity runs first: it compiles nothing,
   # and a test removed fails the run before a build is paid for.
+  # A dependency the work added to a package.json comes before them all: the
+  # person is asked, and only what they approve is installed (0004).
   sense:     {kind: sensor, stages: [integrity, build, static, test, graph, trace, security, coverage]}
   # What the build, the static analysis or the graph refused is repaired
   # with the findings alone, before anything reaches the audit.
@@ -45,6 +47,7 @@ nodes:
   plan-decide: {kind: gate}
   decide:      {kind: gate}
   test-decide: {kind: gate}
+  repair-decide: {kind: gate}
   accepted:  {kind: terminal, outcome: accepted}
   impasse:   {kind: terminal, outcome: impasse}
   exhausted: {kind: terminal, outcome: exhausted}
@@ -60,13 +63,20 @@ edges:
   - {from: test, to: sense}
   # Code that does not build or pass its tests never reaches the audit:
   # what the compiler, vet or the graph refused goes to repair, a failing
-  # test back to the implementation.
+  # test back to the implementation — with everything else the sensors
+  # refused in the same round: one turn fixes them all (0004, O9).
   - {from: sense, to: triage, when: {stuck: true}}
+  - {from: sense, to: implement, when: {sensor_failed: [test]}}
   - {from: sense, to: repair, when: {sensor_failed: [build, static, graph]}}
   # A scenario with no test is the test role's to write, not the code's.
   - {from: sense, to: test, when: {sensor_failed: [trace], tests_only: true}}
   - {from: sense, to: implement, when: {sensor_failed: []}}
   - {from: sense, to: audit}
+  # A repair that cannot fix what the sensor refused without a decision —
+  # a file that is gone, a rule only the person can lift — asks: sensed
+  # again with nothing changed, the question was lost and the run paid for
+  # the same failure until its limit (0004, §2.5).
+  - {from: repair, to: repair-decide, when: {blocked: true}}
   - {from: repair, to: sense}
   - {from: audit, to: policy}
   - {from: policy, to: deliver, when: {accept: true}}
@@ -89,6 +99,8 @@ edges:
   - {from: decide, to: impasse}
   - {from: test-decide, to: test, when: {answered: true}}
   - {from: test-decide, to: impasse}
+  - {from: repair-decide, to: repair, when: {answered: true}}
+  - {from: repair-decide, to: impasse}
 
 # A spent limit ends the run: it never falls through to the next edge.
 on_limit: exhausted
@@ -101,3 +113,4 @@ limits:
   - {from: plan-decide, to: plan, max: 3}
   - {from: decide, to: implement, max: 3}
   - {from: test-decide, to: test, max: 3}
+  - {from: repair-decide, to: repair, max: 3}

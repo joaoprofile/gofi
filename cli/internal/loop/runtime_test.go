@@ -28,6 +28,7 @@ type fakeAgent struct {
 	root  string
 	steps map[string][]step // by node — or node/role for a lens — consumed in order
 	turns []Turn
+	model string // the model the engine says answered
 }
 
 func (a *fakeAgent) Run(_ context.Context, t Turn) (TurnResult, error) {
@@ -45,7 +46,7 @@ func (a *fakeAgent) Run(_ context.Context, t Turn) (TurnResult, error) {
 	if s != nil {
 		s(t)
 	}
-	return TurnResult{CostUSD: 0.01}, nil
+	return TurnResult{CostUSD: 0.01, Model: a.model}, nil
 }
 
 type fakeSensors struct{ results []SensorResult }
@@ -135,9 +136,15 @@ func newWorld(t *testing.T) *world {
 	}
 	w := &world{root: root, agent: &fakeAgent{root: root, steps: map[string][]step{}}, sensors: &fakeSensors{}, gate: &fakeGate{answer: true}}
 	clock := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
+	var tick sync.Mutex // agents at once ask the time at once
 	w.runner = &Runner{Root: root, Flow: f, Agent: w.agent, Sensors: w.sensors, Verdicts: diskVerdicts{root}, Gate: w.gate,
 		Roles: shippedRoles(), Facts: role.Facts{"change.surface(backend)": true},
-		Brief: DefaultBrief, Now: func() time.Time { clock = clock.Add(time.Second); return clock }}
+		Brief: DefaultBrief, Now: func() time.Time {
+			tick.Lock()
+			defer tick.Unlock()
+			clock = clock.Add(time.Second)
+			return clock
+		}}
 	return w
 }
 
@@ -559,7 +566,7 @@ func TestTheStageDispatchesByTheChangesFacts(t *testing.T) {
 			got = append(got, e.Node+">"+e.To+" ("+e.Why+")")
 		}
 	}
-	if strings.Join(got, "; ") != "implement>gofi-ui (change.surface(web)); audit>gofi-qa (sensor.green)" {
+	if strings.Join(got, "; ") != "implement>gofi-ui (plan.none e change.surface(web)); audit>gofi-qa (sensor.green)" {
 		t.Errorf("dispatch events = %v", got)
 	}
 }

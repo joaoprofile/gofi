@@ -204,6 +204,18 @@ func (f *Flow) Walk() []string {
 	return out
 }
 
+// FirstSensor is the first sensor node a run reaches, empty when the flow
+// has none: where a run that takes up work already written starts, for the
+// sensors to say what is left of it to do.
+func (f *Flow) FirstSensor() string {
+	for _, name := range f.Walk() {
+		if f.Nodes[name].Kind == KindSensor {
+			return name
+		}
+	}
+	return ""
+}
+
 // limit is the bound of an edge; 0 when it has none.
 func (f *Flow) limit(from, to string) int {
 	for _, l := range f.Limits {

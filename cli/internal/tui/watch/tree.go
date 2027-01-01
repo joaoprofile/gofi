@@ -432,11 +432,11 @@ func say(t tab) string {
 		return i18n.T("watch.say.ended", s.Outcome, cost)
 	}
 	switch s.Landing {
-	case "integrada":
+	case loop.LandingDone:
 		return i18n.T("watch.say.landed", cost)
-	case "aguardando":
+	case loop.LandingWaiting:
 		return i18n.T("watch.say.waiting", cost)
-	case "conflito":
+	case loop.LandingConflict:
 		return i18n.T("watch.say.conflict", cost)
 	}
 	return i18n.T("watch.say.accepted", cost)
@@ -515,7 +515,7 @@ func runState(i loop.Info) int {
 		return stepWait
 	case loop.Ended:
 		switch {
-		case i.State.Landing == "aguardando":
+		case i.State.Landing == loop.LandingWaiting:
 			return stepWait
 		case i.State.Outcome == "accepted" && i.State.Landing != "conflito":
 			return stepDone

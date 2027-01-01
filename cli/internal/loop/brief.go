@@ -61,9 +61,10 @@ func DefaultBrief(rl role.Role, s *State, elicitFile string) string {
 	// the triage, what is open.
 	fixes := slices.Contains(fixingStages, rl.Contract.Stage)
 	if fixes && s.Sensor != nil && len(s.Sensor.Failed) > 0 {
-		fmt.Fprintf(&b, "**Os sensores falharam em %s.** Corrija antes de qualquer outra coisa:\n\n", strings.Join(s.Sensor.Failed, ", "))
-		if len(s.Sensor.Findings) > 0 {
-			b.WriteString(FormatFindings(s.Sensor.Findings))
+		failed, findings := refused(rl, s.Sensor)
+		fmt.Fprintf(&b, "**Os sensores falharam em %s.** Corrija antes de qualquer outra coisa:\n\n", strings.Join(failed, ", "))
+		if len(findings) > 0 {
+			b.WriteString(FormatFindings(findings))
 		} else {
 			fmt.Fprintf(&b, "```\n%s\n```\n\n", clip(s.Sensor.Output, 4000))
 		}
@@ -86,7 +87,13 @@ func DefaultBrief(rl role.Role, s *State, elicitFile string) string {
 	case rl.Contract.Stage == "plan":
 		fmt.Fprintf(&b, "Grave o plano em `%s`, exatamente neste formato — tarefas na ordem em que são feitas, `layer` uma de %s, `files` os caminhos (ou pastas terminadas em `/`) que cada tarefa escreve, a partir da raiz do projeto:\n\n```json\n%s\n```\n\n", planFile(s.Run), strings.Join(role.Layers, ", "), PlanExample)
 	case len(tasksOf(s, rl)) > 0:
-		fmt.Fprintf(&b, "**Suas tarefas** — camada %s do plano; as outras camadas são de outros papéis, e os testes do `gofi-test`:\n\n", rl.Contract.Layer)
+		// The screens' tests are still their role's: gofi-test is
+		// dispatched for a backend.
+		tests := ", e os testes do `gofi-test`"
+		if rl.Contract.Layer == role.LayerUI {
+			tests = ""
+		}
+		fmt.Fprintf(&b, "**Suas tarefas** — camada %s do plano; as outras camadas são de outros papéis%s:\n\n", rl.Contract.Layer, tests)
 		for _, t := range tasksOf(s, rl) {
 			fmt.Fprintf(&b, "- %s — %s (%s) → %s\n", t.ID, t.Summary, strings.Join(t.Reqs, ", "), strings.Join(t.Files, ", "))
 		}
@@ -143,6 +150,41 @@ func DefaultBrief(rl role.Role, s *State, elicitFile string) string {
 // fixingStages are the roles that change the code, and so are told what
 // failed and what the audit left open.
 var fixingStages = []string{"implement", "test", "repair"}
+
+// repairStages are the stages whose findings the repair fixes alone.
+var repairStages = []string{"build", "static", "graph"}
+
+// refused is what of a failing sensor run a role has to fix. One round
+// brings what every stage refused: a scenario with no test is not told to
+// who may not write it, nor a failing test to the repair. A role with
+// nothing of its own in it is told everything.
+func refused(rl role.Role, res *SensorResult) ([]string, []SensorFinding) {
+	mine := func(f SensorFinding) bool {
+		gap := TraceGap(f) == traceTests
+		switch rl.Contract.Stage {
+		case "repair":
+			return slices.Contains(repairStages, f.Stage)
+		case "test":
+			return gap
+		}
+		// The screens' tests are their own role's.
+		return !gap || rl.Contract.Layer == role.LayerUI
+	}
+	var findings []SensorFinding
+	var failed []string
+	for _, f := range res.Findings {
+		if mine(f) {
+			findings = append(findings, f)
+			if !slices.Contains(failed, f.Stage) {
+				failed = append(failed, f.Stage)
+			}
+		}
+	}
+	if len(findings) == 0 {
+		return res.Failed, res.Findings
+	}
+	return failed, findings
+}
 
 // maxFinding is how much of a sensor finding a turn reads: what broke and
 // where, not the tool's whole page about it.

@@ -33,8 +33,10 @@ func shippedRoles() []role.Role {
 			Triggers: []role.Trigger{{Any: []string{"sensor.failed(build)", "sensor.failed(static)", "sensor.failed(graph)"}}}}},
 		{Name: "gofi-triage", Contract: role.Contract{Tier: host.Standard, Visibility: role.VisibilityInternal, Stage: "triage",
 			Triggers: []role.Trigger{{Any: []string{"owner(spec)", "owner(pd)", "stuck"}}}}},
-		{Name: "gofi-ui", Contract: role.Contract{Tier: host.Standard, Visibility: role.VisibilityInternal, Stage: "implement",
-			Triggers: []role.Trigger{{Any: []string{"change.surface(web)", "change.surface(mobile)"}}}}},
+		{Name: "gofi-ui", Contract: role.Contract{Tier: host.Standard, Visibility: role.VisibilityInternal, Stage: "implement", Layer: role.LayerUI,
+			Triggers: []role.Trigger{
+				{All: []string{"layer(ui)"}, Any: []string{"change.surface(web)", "change.surface(mobile)"}},
+				{All: []string{"plan.none"}, Any: []string{"change.surface(web)", "change.surface(mobile)"}}}}},
 	}
 }
 

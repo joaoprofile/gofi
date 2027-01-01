@@ -65,7 +65,7 @@ func (r *Runner) runLenses(ctx context.Context, name string, roles []role.Role, 
 		elicit := filepath.ToSlash(filepath.Join(RunsDir, s.Run, "elicit-"+id+".json"))
 		a := &AgentState{ID: id, Node: name, Role: rl.Name, Tier: tier, Iter: s.Iter, Status: AgentWorking, Started: r.now()}
 		_ = saveAgent(r.Root, s.Run, a)
-		jobs[i] = &job{a: a, turn: Turn{Node: name, Role: rl.Name, Agent: id, Iter: s.Iter, Prompt: withChange(r.Brief(rl, s, elicit), r.work(), s, rl), Shared: sharedText(r.work(), s, rl), ElicitFile: elicit, Tier: tier, Raised: s.Raised[rl.Name] > 0, Tools: rl.Contract.Tools, BudgetUSD: r.Policy.turnBudget(s.CostUSD, len(roles))}}
+		jobs[i] = &job{a: a, turn: Turn{Node: name, Role: rl.Name, Agent: id, Iter: s.Iter, Prompt: withChange(r.Brief(rl, s, elicit), r.work(), s, rl, nil), Shared: sharedText(r.work(), s, rl), ElicitFile: elicit, Tier: tier, Raised: s.Raised[rl.Name] > 0, Tools: lensTools(rl), BudgetUSD: r.Policy.turnBudget(s.CostUSD, len(roles))}}
 	}
 	limit := r.Policy.AuditParallel
 	if limit <= 0 || limit > len(jobs) {
@@ -111,7 +111,7 @@ func (r *Runner) runLenses(ctx context.Context, name string, roles []role.Role, 
 	var failed []error
 	for _, j := range jobs {
 		s.CostUSD += j.res.CostUSD
-		j.a.Ended, j.a.CostUSD, j.a.Seconds, j.a.Status, j.a.Usage = r.now(), j.res.CostUSD, j.res.Seconds, AgentDone, j.res.Usage
+		j.a.Ended, j.a.CostUSD, j.a.Seconds, j.a.Status, j.a.Usage, j.a.Model = r.now(), j.res.CostUSD, j.res.Seconds, AgentDone, j.res.Usage, j.res.Model
 		if j.err != nil {
 			j.a.Status, j.a.Error = AgentFailed, j.err.Error()
 			failed = append(failed, fmt.Errorf("%s: %w", j.turn.Role, j.err))
@@ -124,10 +124,18 @@ func (r *Runner) runLenses(ctx context.Context, name string, roles []role.Role, 
 	return r.mergeLenses(s, name, kept)
 }
 
+// lensTools are the tools a role has as one lens of several: its contract's
+// without the memory, which is gofi's to write from the merged verdict. A
+// lens with a tool the others lack opens on a prefix of its own, and writes
+// to the cache what they read from it (0004, O3).
+func lensTools(rl role.Role) []string {
+	return slices.DeleteFunc(slices.Clone(rl.Contract.Tools), func(t string) bool { return t == "memory" })
+}
+
 // leadLens is the lens whose tools the most lenses have, the first of them.
 func leadLens(roles []role.Role) int {
 	key := func(rl role.Role) string {
-		t := slices.Clone(rl.Contract.Tools)
+		t := lensTools(rl)
 		sort.Strings(t)
 		return strings.Join(t, ",")
 	}

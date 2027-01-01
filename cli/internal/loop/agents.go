@@ -32,6 +32,7 @@ type AgentState struct {
 	Node    string    `json:"node"`
 	Role    string    `json:"role"`
 	Tier    host.Tier `json:"tier,omitempty"`
+	Model   string    `json:"model,omitempty"` // the model that answered, when the engine names it
 	Iter    int       `json:"iter"`
 	Status  string    `json:"status"`
 	Started time.Time `json:"started"`

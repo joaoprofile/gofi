@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -142,8 +143,25 @@ func TestTheLeadLensHasTheToolsOfMost(t *testing.T) {
 	tools := func(name string, t ...string) role.Role {
 		return role.Role{Name: name, Contract: role.Contract{Tools: t}}
 	}
-	roles := []role.Role{tools("general", "read", "verdict", "memory"), tools("a", "verdict", "read"), tools("b", "read", "verdict")}
+	roles := []role.Role{tools("other", "read", "verdict", "verify"), tools("a", "verdict", "read"), tools("b", "read", "verdict")}
 	if got := leadLens(roles); got != 1 {
 		t.Errorf("lead = %d", got)
+	}
+}
+
+// A lens has no memory to write — gofi merges the verdicts —, so the general
+// lens opens on the same tools as the others and reads the prefix the first
+// of them wrote, instead of writing one of its own (0004, O3).
+func TestALensHasTheToolsOfTheOthers(t *testing.T) {
+	general := role.Role{Name: "gofi-qa", Contract: role.Contract{Tools: []string{"read", "search", "gofi", "verify", "verdict", "memory"}}}
+	lens := role.Role{Name: "gofi-qa-tests", Contract: role.Contract{Tools: []string{"read", "search", "gofi", "verify", "verdict"}}}
+	if got := lensTools(general); !slices.Equal(got, lens.Contract.Tools) {
+		t.Errorf("the general lens has %v", got)
+	}
+	if len(general.Contract.Tools) != 6 {
+		t.Errorf("the contract's own tools changed: %v", general.Contract.Tools)
+	}
+	if got := leadLens([]role.Role{general, lens}); got != 0 {
+		t.Errorf("lead = %d: the two open on the same tools", got)
 	}
 }

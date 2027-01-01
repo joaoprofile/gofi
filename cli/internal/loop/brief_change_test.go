@@ -33,7 +33,7 @@ func TestTheBriefCarriesTheChangeInline(t *testing.T) {
 	work := t.TempDir()
 	writeChange(t, work, "---\ntipo: design\n---\n## Abordagem\n\nUm componente.\n")
 	s := &State{Run: "r-1", Change: "alinhar", Context: "pricing", ChangeDir: "specs/pricing/changes/alinhar", Iter: 1}
-	got := withChange("Trabalhe na mudança.\n\nResto do papel.\n", work, s, role.Role{})
+	got := withChange("Trabalhe na mudança.\n\nResto do papel.\n", work, s, role.Role{}, nil)
 
 	for _, want := range []string{"A tela mente.", "A tela DEVE dizer o alvo.", "Um componente.", "O que ler neste turno"} {
 		if !strings.Contains(got, want) {
@@ -58,7 +58,7 @@ func TestTurnsOfARunShareThePrefixThroughTheChange(t *testing.T) {
 	rl := shippedRoles()[0] // gofi-eng
 	prompt := func(iter int) string {
 		s := &State{Run: "r-1", Change: "alinhar", Context: "pricing", ChangeDir: "specs/pricing/changes/alinhar", Iter: iter}
-		return withChange(DefaultBrief(rl, s, ""), work, s, rl)
+		return withChange(DefaultBrief(rl, s, ""), work, s, rl, nil)
 	}
 	first, second := prompt(1), prompt(2)
 	end := strings.Index(first, "O que ler neste turno")
@@ -77,14 +77,14 @@ func TestADesignTooBigIsNamedNotCarried(t *testing.T) {
 	work := t.TempDir()
 	writeChange(t, work, "## Abordagem\n\n"+strings.Repeat("x", maxChangeText+1))
 	s := &State{ChangeDir: "specs/pricing/changes/alinhar"}
-	got := withChange("Trabalhe.\n\nResto.\n", work, s, role.Role{})
+	got := withChange("Trabalhe.\n\nResto.\n", work, s, role.Role{}, nil)
 	if !strings.Contains(got, "A tela DEVE dizer o alvo.") {
 		t.Error("the deltas must always come")
 	}
 	if strings.Contains(got, strings.Repeat("x", 100)) || !strings.Contains(got, "specs/pricing/changes/alinhar/design.md") {
 		t.Errorf("a design too big must be named, not carried")
 	}
-	if withChange("Trabalhe.\n\nResto.\n", work, &State{}, role.Role{}) != "Trabalhe.\n\nResto.\n" {
+	if withChange("Trabalhe.\n\nResto.\n", work, &State{}, role.Role{}, nil) != "Trabalhe.\n\nResto.\n" {
 		t.Error("a run with no change folder must keep its brief")
 	}
 }
@@ -103,7 +103,7 @@ func TestTheRolesSkillComesInlineBeforeTheIteration(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &State{Run: "r-1", Change: "alinhar", Context: "pricing", ChangeDir: "specs/pricing/changes/alinhar", Iter: 2}
-	got := withChange(DefaultBrief(rl, s, ""), work, s, rl)
+	got := withChange(DefaultBrief(rl, s, ""), work, s, rl, nil)
 	role, iter := strings.Index(got, "Implemente o domínio."), strings.Index(got, "Iteração 2")
 	if role < 0 || strings.Contains(got, "name: gofi-eng") || strings.Contains(got, "Siga o papel") {
 		t.Fatalf("the skill must come inline, without its frontmatter:\n%s", got)
@@ -122,7 +122,7 @@ func TestTheDeliveryGetsTheProposalAndTheRestByName(t *testing.T) {
 	s := &State{Run: "r-1", Change: "alinhar", Context: "pricing", ChangeDir: "specs/pricing/changes/alinhar", Iter: 5}
 	for _, stage := range []string{"deliver", "learn"} {
 		rl := role.Role{Name: "gofi-x", Contract: role.Contract{Stage: stage}}
-		got := withChange("Trabalhe.\n\nResto.\n", work, s, rl)
+		got := withChange("Trabalhe.\n\nResto.\n", work, s, rl, nil)
 		if !strings.Contains(got, "A tela mente.") {
 			t.Errorf("%s: the proposal must come:\n%s", stage, got)
 		}
@@ -134,7 +134,7 @@ func TestTheDeliveryGetsTheProposalAndTheRestByName(t *testing.T) {
 		}
 	}
 	impl := role.Role{Name: "gofi-eng", Contract: role.Contract{Stage: "implement"}}
-	if got := withChange("Trabalhe.\n\nResto.\n", work, s, impl); !strings.Contains(got, "A tela DEVE dizer o alvo.") {
+	if got := withChange("Trabalhe.\n\nResto.\n", work, s, impl, nil); !strings.Contains(got, "A tela DEVE dizer o alvo.") {
 		t.Errorf("an implementing turn must still carry the whole change:\n%s", got)
 	}
 }
@@ -188,7 +188,7 @@ func TestTheChangeIsNamedApartForTheEngine(t *testing.T) {
 	if shared == "" || shared != sharedText(work, s, b) {
 		t.Fatalf("two roles of a run must share the same words:\n%s", shared)
 	}
-	turn := Turn{Prompt: withChange(DefaultBrief(a, s, ""), work, s, a), Shared: shared}
+	turn := Turn{Prompt: withChange(DefaultBrief(a, s, ""), work, s, a, nil), Shared: shared}
 	if !strings.Contains(turn.Prompt, shared) {
 		t.Fatal("the prompt must hold the shared words as they are")
 	}

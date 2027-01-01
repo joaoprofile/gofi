@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/joaoprofile/gofi/cli/internal/contract"
@@ -75,6 +76,10 @@ type Turn struct {
 	// ElicitFile is where the agent writes a decision it cannot find, relative
 	// to the project root.
 	ElicitFile string
+	// Dir is the tree the turn works in; Side, when two turns implement at
+	// once, the one of them it is: backend or ui.
+	Dir  string
+	Side string
 	// Raised says the role runs above its own tier, because it did not
 	// progress: a model chosen for the role yields to the tier then.
 	Raised bool
@@ -89,6 +94,10 @@ type TurnResult struct {
 	Seconds float64
 	// Usage is what the engine said the turn read and wrote, when it says.
 	Usage *Usage
+	// Model is the model that answered, as the engine names it, when it
+	// says: what tells a dearer run from one that ran on another model
+	// (0004, O1).
+	Model string
 }
 
 // Usage is what a turn cost in tokens and tool calls: what the report adds
@@ -111,6 +120,25 @@ type SensorResult struct {
 	// — from the tool's own report: what the next turn is given instead of
 	// the raw output (0002, D6).
 	Findings []SensorFinding `json:"findings,omitempty"`
+	// Timings are the stages the run went through, in order: how long each
+	// took, or that it was green on the same tree and did not run (0004, O1).
+	Timings []StageTime `json:"timings,omitempty"`
+}
+
+// StageTime is one stage of one sensor run.
+type StageTime struct {
+	Stage   string  `json:"stage"`
+	Seconds float64 `json:"seconds,omitempty"`
+	// Cached says the stage did not run: it had passed on this same tree.
+	Cached bool `json:"cached,omitempty"`
+}
+
+// StageTotal is what a sensor stage cost a run so far: the times it ran, the
+// times the cache spared it, and the seconds it took in all.
+type StageTotal struct {
+	Runs    int     `json:"runs,omitempty"`
+	Cached  int     `json:"cached,omitempty"`
+	Seconds float64 `json:"seconds,omitempty"`
 }
 
 // SensorFinding is one thing a sensor found.
@@ -183,6 +211,13 @@ type State struct {
 	// the tests were written by the test stage once.
 	Plan   *Plan `json:"plan,omitempty"`
 	Tested bool  `json:"tested,omitempty"`
+	// TestSupport are the files the test role made that are not tests by
+	// their name — fixtures, fakes —: the run's tests all the same, kept
+	// from the implementation and fixed by who wrote them (0004, §2.5).
+	TestSupport []string `json:"test_support,omitempty"`
+	// Dependencies are the packages the run's work added to a manifest, and
+	// what the person said of each.
+	Dependencies []Dependency `json:"dependencies,omitempty"`
 	// Seen is every finding the audit raised in the run, as first raised, and
 	// SensorFailures how many times each sensor stage refused the work:
 	// what the run had to fix, for the lessons proposed of it (0002, §7).
@@ -191,6 +226,9 @@ type State struct {
 	// the person, they stop nothing.
 	Notes          []Finding      `json:"notes,omitempty"`
 	SensorFailures map[string]int `json:"sensor_failures,omitempty"`
+	// Sensed is what each sensor stage cost the run: where its time went
+	// besides the agents (0004, O1).
+	Sensed map[string]StageTotal `json:"sensed,omitempty"`
 	// Diff is what the graph stage last said the change did to the code;
 	// Reach the contexts besides the change's own that depend on what it
 	// touches — or, before any code, on what its plan writes (0002, D11).
@@ -205,6 +243,10 @@ type State struct {
 	Proposal string `json:"proposal,omitempty"`
 	Blocked  bool   `json:"blocked,omitempty"`
 	Answered bool   `json:"answered,omitempty"`
+	// Left are the roles of the node LeftAt its last pass stopped before
+	// running, or on: what the node runs when the run comes back to it.
+	LeftAt string   `json:"left_at,omitempty"`
+	Left   []string `json:"left,omitempty"`
 	// Elicit is the file the last blocked agent wrote its decisions to,
 	// BlockedBy that agent, and Answers what the person answered at the gate.
 	Elicit    string            `json:"elicit,omitempty"`
@@ -217,9 +259,18 @@ type State struct {
 	Branch   string `json:"branch,omitempty"`
 	Base     string `json:"base,omitempty"`
 	Landing  string `json:"landing,omitempty"`
+	// Recheck are the surfaces a base that moved may have broken: built and
+	// tested again on the rebased branch before it lands.
+	Recheck []string `json:"recheck,omitempty"`
 	// Kept is the branch the work of a run not accepted in the project's tree
 	// was kept on, the tree put back where it started.
-	Kept    string    `json:"kept,omitempty"`
+	Kept string `json:"kept,omitempty"`
+	// Digest names the change as the run started on it — its proposal,
+	// deltas and design —, and From the run whose kept work this one took up
+	// instead of starting from nothing: only the work of the same contract
+	// is taken up (0004, §2.5).
+	Digest  string    `json:"digest,omitempty"`
+	From    string    `json:"from,omitempty"`
 	CostUSD float64   `json:"cost_usd"`
 	Updated time.Time `json:"updated"`
 }
@@ -256,6 +307,9 @@ type Runner struct {
 	Sensors  Sensors
 	Verdicts Verdicts
 	Gate     Gate
+	// Dependencies are what the work adds to the project's manifests, asked
+	// of the person before it is installed; nil when there is none to watch.
+	Dependencies Dependencies
 	// Brief writes the prompt of a role's turn from the state.
 	Brief func(rl role.Role, s *State, elicitFile string) string
 	// Roles are the installed roles a stage dispatches from; Facts what
@@ -272,12 +326,30 @@ type Runner struct {
 	// it is code or test, from the language's pack.
 	IsTest   func(file string) bool
 	IsSource func(file string) bool
+	// Guides are the SDK's summaries of the language's layers the project
+	// has, by the plan's layer each is part of: where a role that implements
+	// starts reading (0004, O2).
+	Guides map[string][]string
+	// Surface is the kind of surface — backend, web, mobile — a source file
+	// belongs to, empty for a file that is none's.
+	Surface func(file string) string
+	// Forks makes the second tree the backend and the screens of a change
+	// are written in at once; nil, or Serial, one goes after the other.
+	Forks  Forks
+	Serial bool
 	// Now is the clock; tests fix it.
 	Now func() time.Time
 	// OnEvent sees every event as it is written, for a live view.
 	OnEvent func(Event)
 
 	seq int
+	// A side of an implementation that runs beside another (beside.go) is a
+	// runner of its own: parent keeps the run's log, side is what it writes,
+	// warmed hears its first turn answered.
+	parent *Runner
+	side   string
+	warmed func()
+	mu     *sync.Mutex
 }
 
 // SaveState writes a run's state as the runtime does after each node: for
@@ -301,15 +373,23 @@ func (r *Runner) StartIn(ctx context.Context, run, change, context string, setup
 		Node: r.Flow.Start, Taken: map[string]int{}}
 	if dir, ok := contract.FindChange(r.work(), change); ok {
 		s.ChangeDir = dir
+		s.Digest = ChangeDigest(r.work(), dir)
 	}
 	if setup != nil {
 		setup(s)
+	}
+	if _, ok := r.Flow.Nodes[s.Node]; !ok {
+		return nil, fmt.Errorf("node %q is not in flow %s", s.Node, r.Flow.Name)
 	}
 	if err := os.MkdirAll(Dir(r.Root, run), 0o755); err != nil {
 		return nil, err
 	}
 	r.saveFlow(run)
-	r.emit(s, Event{Ev: "run.start", Node: r.Flow.Start, Why: "mudança " + change})
+	why := "mudança " + change
+	if s.From != "" {
+		why += " — parte do trabalho que a execução " + s.From + " guardou"
+	}
+	r.emit(s, Event{Ev: "run.start", Node: s.Node, Why: why})
 	if err := r.save(s); err != nil {
 		return nil, err
 	}
@@ -341,6 +421,9 @@ func (r *Runner) Resume(ctx context.Context, run string) (*State, error) {
 
 // Continue runs nodes from s.Node until a terminal, checkpointing after each.
 func (r *Runner) Continue(ctx context.Context, s *State) (*State, error) {
+	if r.mu == nil {
+		r.mu = &sync.Mutex{}
+	}
 	for s.Node != "" {
 		if err := ctx.Err(); err != nil {
 			r.emit(s, Event{Ev: "run.cancelled", Node: s.Node})
@@ -400,16 +483,24 @@ func (r *Runner) runNode(ctx context.Context, name string, n Node, s *State) err
 		if lensable(n, roles) {
 			return r.runLenses(ctx, name, roles, s)
 		}
-		for _, rl := range roles {
-			if err := r.runAgent(ctx, name, rl, s); err != nil {
+		return r.implement(ctx, name, roles, s)
+	case KindSensor:
+		// What the work asks to be installed comes first: nothing that needs
+		// it is green before.
+		res, err := r.dependencies(ctx, name, s)
+		if err != nil {
+			return err
+		}
+		if len(res.Failed) == 0 {
+			installed := res.Timings
+			res = r.Sensors.Run(ctx, n.Stages)
+			// Cut short, a stage fails for no fault of the code: resumed, the
+			// run senses again instead of paying a turn to repair it.
+			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if s.Blocked {
-				break // the person answers before the next role builds on it
-			}
+			res.Timings = append(installed, res.Timings...)
 		}
-	case KindSensor:
-		res := r.Sensors.Run(ctx, n.Stages)
 		res.Stages = slices.Clone(n.Stages)
 		s.Sensor = &res
 		for _, st := range res.Failed {
@@ -417,6 +508,19 @@ func (r *Runner) runNode(ctx context.Context, name string, n Node, s *State) err
 				s.SensorFailures = map[string]int{}
 			}
 			s.SensorFailures[st]++
+		}
+		for _, t := range res.Timings {
+			if s.Sensed == nil {
+				s.Sensed = map[string]StageTotal{}
+			}
+			total := s.Sensed[t.Stage]
+			if t.Cached {
+				total.Cached++
+			} else {
+				total.Runs++
+				total.Seconds += t.Seconds
+			}
+			s.Sensed[t.Stage] = total
 		}
 		r.weighSensors(s, n.Stages)
 		r.readDiff(s, n.Stages)
@@ -461,7 +565,7 @@ func (r *Runner) unblock(s *State) {
 	}
 	agents, _ := Agents(r.Root, s.Run)
 	for _, a := range agents {
-		if a.ID == s.BlockedBy && a.Status == AgentBlocked {
+		if slices.Contains(strings.Split(s.BlockedBy, blockers), a.ID) && a.Status == AgentBlocked {
 			a.Status = AgentDone
 			_ = saveAgent(r.Root, s.Run, &a)
 		}
@@ -501,6 +605,9 @@ func (r *Runner) dispatch(name string, n Node, s *State) ([]role.Role, error) {
 		}
 	}
 	byLayer(out, s.Plan)
+	if n.Stage == "implement" {
+		out = r.bySide(out, s)
+	}
 	return out, nil
 }
 
@@ -533,6 +640,12 @@ func (r *Runner) facts(s *State) role.Facts {
 		for _, l := range r.due(s) {
 			f["layer("+l+")"] = true
 		}
+		// A plan with no task for the screens of a change that has them
+		// leaves them to their role on every pass, as with no plan: a plan
+		// that forgot the screen must not leave it to nobody.
+		if !slices.Contains(s.Plan.layers(), role.LayerUI) && (f["change.surface(web)"] || f["change.surface(mobile)"]) {
+			f["layer("+role.LayerUI+")"] = true
+		}
 	}
 	if r.testsDue(s) {
 		f["tests.due"] = true
@@ -557,7 +670,12 @@ func (r *Runner) runAgent(ctx context.Context, name string, rl role.Role, s *Sta
 	s.Agent = name
 	s.Lenses = nil
 	elicit := filepath.ToSlash(filepath.Join(RunsDir, s.Run, fmt.Sprintf("elicit-%s-%d.json", name, s.Iter)))
-	prompt := withChange(r.Brief(rl, s, elicit), r.work(), s, rl)
+	brief := r.Brief(rl, s, elicit)
+	if r.side == sideUI {
+		// Last, after the words every turn of the run shares.
+		brief += "\n" + besideBrief
+	}
+	prompt := withChange(brief, r.work(), s, rl, r.guides(rl, s))
 	shared := sharedText(r.work(), s, rl)
 	if s.Answered && s.Elicit != "" {
 		if e, err := intake.ReadElicitation(r.work(), s.Elicit); err == nil && e != nil {
@@ -571,25 +689,38 @@ func (r *Runner) runAgent(ctx context.Context, name string, rl role.Role, s *Sta
 	s.Worked = append(s.Worked, Ran{Node: name, Role: rl.Name})
 	a := &AgentState{ID: AgentID(name, s.Iter), Node: name, Role: rl.Name, Tier: tier, Iter: s.Iter, Status: AgentWorking, Started: r.now()}
 	_ = saveAgent(r.Root, s.Run, a)
-	guard := r.guarded(rl)
+	atOnce := 1
+	if r.side != "" {
+		atOnce = 2 // the other side spends from the same budget
+	}
+	guard := r.guarded(rl, s)
 	var before map[string][]byte
 	if guard != nil {
-		before = snapshot(r.work(), guard)
+		before = snapshot(r.work(), guard.keep)
 	}
 	tctx, why, cancel := r.Policy.turnContext(ctx, rl.Name)
-	res, err := r.Agent.Run(tctx, Turn{Node: name, Role: rl.Name, Agent: a.ID, Iter: s.Iter, Prompt: prompt, Shared: shared, ElicitFile: elicit, Tier: tier, Raised: s.Raised[rl.Name] > 0, Tools: rl.Contract.Tools, BudgetUSD: r.Policy.turnBudget(s.CostUSD, 1)})
+	res, err := r.Agent.Run(tctx, Turn{Node: name, Role: rl.Name, Agent: a.ID, Iter: s.Iter, Prompt: prompt, Shared: shared, ElicitFile: elicit, Tier: tier, Raised: s.Raised[rl.Name] > 0, Tools: rl.Contract.Tools, BudgetUSD: r.Policy.turnBudget(s.CostUSD, atOnce), Warmed: r.warmed, Dir: r.Work, Side: r.side})
 	cancel()
 	err = why(err)
 	s.CostUSD += res.CostUSD
-	a.Ended, a.CostUSD, a.Seconds, a.Usage = r.now(), res.CostUSD, res.Seconds, res.Usage
+	a.Ended, a.CostUSD, a.Seconds, a.Usage, a.Model = r.now(), res.CostUSD, res.Seconds, res.Usage, res.Model
 	if err != nil {
 		a.Status, a.Error = AgentFailed, err.Error()
 		_ = saveAgent(r.Root, s.Run, a)
 		return err
 	}
 	if guard != nil {
-		if undone := restore(r.work(), before, guard); len(undone) > 0 {
+		undone, added := restore(r.work(), before, guard)
+		if len(undone) > 0 {
 			r.emit(s, Event{Ev: "guard", Node: name, To: rl.Name, Why: "desfeito — não é deste papel: " + joinFiles(undone)})
+		}
+		if len(added) > 0 {
+			for _, f := range added {
+				if !slices.Contains(s.TestSupport, f) {
+					s.TestSupport = append(s.TestSupport, f)
+				}
+			}
+			r.emit(s, Event{Ev: "guard", Node: name, To: rl.Name, Why: "mantido — apoio aos testes, criado por este papel: " + joinFiles(added)})
 		}
 	}
 	r.keepProposal(s)
@@ -609,6 +740,11 @@ func (r *Runner) runAgent(ctx context.Context, name string, rl role.Role, s *Sta
 		p, err := readPlan(r.work(), planFile(s.Run))
 		if err == nil && p == nil && !s.Blocked {
 			err = fmt.Errorf("o plano não foi gravado em %s", planFile(s.Run))
+		}
+		// Screens planned for a change with none would be tasks no role is
+		// dispatched for.
+		if err == nil && p != nil && slices.Contains(p.layers(), role.LayerUI) && !r.Facts["change.surface(web)"] && !r.Facts["change.surface(mobile)"] {
+			err = fmt.Errorf("%s: layer %q — a mudança não tem superfície web nem mobile", planFile(s.Run), role.LayerUI)
 		}
 		if err != nil {
 			a.Status, a.Error = AgentFailed, err.Error()
@@ -822,6 +958,14 @@ func oscillates(s *State) bool {
 }
 
 func (r *Runner) emit(s *State, e Event) {
+	if r.parent != nil {
+		r.parent.emit(s, e)
+		return
+	}
+	if r.mu != nil {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+	}
 	r.seq++
 	e.Seq = r.seq
 	e.T = r.now()
@@ -885,6 +1029,22 @@ func LoadState(root, run string) (*State, error) {
 		s.Taken = map[string]int{}
 	}
 	return &s, nil
+}
+
+// TakeUp starts a run from the work another kept, at node: what that run
+// had planned and tested is this one's to go on from, not to do again.
+func (s *State) TakeUp(prior *State, node string) {
+	s.Node, s.From = node, prior.Run
+	s.Plan, s.Tested = prior.Plan, prior.Tested
+	s.TestSupport = slices.Clone(prior.TestSupport)
+	// What the person said of a dependency stands; installed, it was in the
+	// tree that run had.
+	for _, d := range prior.Dependencies {
+		if d.State == DepInstalled {
+			d.State = DepApproved
+		}
+		s.Dependencies = append(s.Dependencies, d)
+	}
 }
 
 // Events reads a run's log, in order.
