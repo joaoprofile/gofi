@@ -89,6 +89,10 @@ type Result struct {
 	// Signals say what was read from the request and why — nothing here is a
 	// black box.
 	Signals []string `json:"signals"`
+	// Surfaces are what the request says the delivery touches — backend,
+	// web, mobile —, when it names more than one: the change declares them
+	// all, and the loop implements each (0004, O5).
+	Surfaces []string `json:"surfaces,omitempty"`
 	// Next is what to offer when the plan ends short of code.
 	Next string `json:"next,omitempty"`
 	// Brief is the assembled request for the first phase (0001 D6).
@@ -261,6 +265,14 @@ func run(root, text string, opts Options, s settled) (*Result, error) {
 	if res.Artifact == "" && res.Intent != "explain" {
 		res.Artifact = defaultArtifact[res.Intent]
 		res.Signals = append(res.Signals, "artefato "+res.Artifact+" ← padrão de "+res.Intent)
+	}
+
+	// A delivery of a screen and of what serves it is one change of both.
+	if res.Artifact == "code" || res.Artifact == "ui" || res.Artifact == "spec" {
+		if named := surfacesNamed(lex, ws); len(named) > 1 {
+			res.Surfaces = named
+			res.Signals = append(res.Signals, "superfícies "+strings.Join(named, ", ")+" ← o pedido cita mais de uma: uma mudança só, que declara todas")
+		}
 	}
 
 	// The index: search, and the graph of contexts.
@@ -448,6 +460,20 @@ func markAll(vocab map[string][]string, ws []string, skip map[int]bool) {
 			}
 		}
 	}
+}
+
+// surfaceOrder is the order a change lists its surfaces in.
+var surfaceOrder = []string{"backend", "web", "mobile"}
+
+// surfacesNamed are the surfaces a request's words name, in a change's order.
+func surfacesNamed(lex Lexicon, ws []string) []string {
+	var out []string
+	for _, s := range surfaceOrder {
+		if _, ok := find(map[string][]string{s: lex.Surfaces[s]}, ws); ok {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // contractArtifact finds a verb a role's contract declares, and the artifact

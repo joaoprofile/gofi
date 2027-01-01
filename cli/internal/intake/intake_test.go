@@ -551,3 +551,24 @@ func TestTheRepositoryIsScannedOnceForAConversation(t *testing.T) {
 		t.Errorf("the conversation's scan should answer: %+v", r.Found)
 	}
 }
+
+// A request of a screen and of the API that serves it was read as a change of
+// the screen alone, and the spec written for one surface. It is one delivery
+// of both: the request says so to the role that writes the change (0004, O5).
+func TestARequestOfAScreenAndItsAPIIsOneChangeOfBoth(t *testing.T) {
+	root := project(t)
+	r := runIntake(t, root, "crie a tela de cancelamento de pedidos e a API que lista os motivos", Options{})
+	if r.Artifact != "ui" || !slices.Equal(r.Surfaces, []string{"backend", "web"}) {
+		t.Fatalf("artifact %s, surfaces %v", r.Artifact, r.Surfaces)
+	}
+	if !strings.Contains(r.Brief, "**Superfícies:** backend, web") || !strings.Contains(r.Brief, "superficies: [backend, web]") {
+		t.Errorf("the brief does not say both surfaces:\n%s", r.Brief)
+	}
+	// One surface named is the artifact's own: nothing more is said.
+	if r := runIntake(t, root, "desenvolva a tela de cancelamento de pedidos", Options{}); len(r.Surfaces) != 0 || strings.Contains(r.Brief, "**Superfícies:**") {
+		t.Errorf("one surface: %v\n%s", r.Surfaces, r.Brief)
+	}
+	if r := runIntake(t, root, "implemente o endpoint de cancelamento de pedidos", Options{}); len(r.Surfaces) != 0 {
+		t.Errorf("a backend request: %v", r.Surfaces)
+	}
+}

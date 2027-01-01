@@ -21,8 +21,11 @@ type Lexicon struct {
 	// WeakIntents decide only when no word of Intents is in the request.
 	WeakIntents map[string][]string `yaml:"weak_intents"`
 	Artifacts   map[string][]string `yaml:"artifacts"`
-	Stopwords   []string            `yaml:"stopwords"`
-	Vague       []string            `yaml:"vague"`
+	// Surfaces are the words that say what a delivery touches: backend, web,
+	// mobile.
+	Surfaces  map[string][]string `yaml:"surfaces"`
+	Stopwords []string            `yaml:"stopwords"`
+	Vague     []string            `yaml:"vague"`
 }
 
 // baseLexicon is the lexicon gofi ships.

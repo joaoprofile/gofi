@@ -35,6 +35,14 @@ artifacts:
   audit: [auditoria]
   migration: [migracao]
 
+# What a request says it touches, besides what it ends with: "a tela de
+# pedidos e a API que a serve" is one delivery of a screen and of a backend
+# (0004, O5). The words of a screen are the ui artifact's too.
+surfaces:
+  backend: [api, apis, endpoint, endpoints, rota, rotas, backend]
+  web: [tela, telas, interface, frontend, pagina, paginas, componente]
+  mobile: [mobile, aplicativo, app]
+
 # Words that carry no subject: left out when a new context is named from the
 # request ("crie um PRD de sincronização de pedidos" → sincronizacao-pedidos).
 stopwords: [um, uma, uns, umas, o, a, os, as, de, da, do, das, dos, em, no, na, nos, nas, para, pra, por, com, e, ou, que, se, ao, aos, the, of, for, to, and, in, on, with, fluxo, contexto, novo, nova]

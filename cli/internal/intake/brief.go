@@ -39,6 +39,11 @@ func brief(r *Result) string {
 	if r.Change != "" {
 		fmt.Fprintf(&b, "**Mudança:** %s\n\n", r.Change)
 	}
+	if len(r.Surfaces) > 1 {
+		// One change of every surface named: the spec declares them, and
+		// the screen consumes the contract the same change writes.
+		fmt.Fprintf(&b, "**Superfícies:** %[1]s — uma mudança só, com `superficies: [%[1]s]` (`gofi change new --surface`): os requisitos dizem o que a API serve e o que a pessoa vê, e o design, os contratos e a §Interface que os consome.\n\n", strings.Join(r.Surfaces, ", "))
+	}
 	if d, ok := doneWhen[r.Artifact]; ok {
 		// Not every criterion names the context; one that does not must not
 		// get it appended as a formatting error.
