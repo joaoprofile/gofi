@@ -82,6 +82,8 @@ func runInit(name string) error {
 		target = filepath.Join(cwd, name)
 		meta.Name, meta.Root = name, target
 	}
+	sdkRef, sdkErr := latestSDKGoRef()
+	meta.SDKGoRef = sdkRef
 
 	res, err := wizard.Run(nil, detect.Scan(target), meta)
 	if err != nil {
@@ -104,6 +106,9 @@ func runInit(name string) error {
 
 	fmt.Println()
 	flow.Say(i18n.T("init.creating", res.Name, res.Root))
+	if sdkErr != nil && res.Language == config.LanguageGo && res.SDKURLs[config.LanguageGo] == config.DefaultSDKGoRef {
+		fmt.Println(styles.Note(i18n.T("init.sdk_latest_unknown", config.SDKGoVersion, sdkErr)))
+	}
 
 	// Track whether the workspace folder didn't exist before init so rollback
 	// knows whether to nuke it. When initialising in-place (cwd or any other

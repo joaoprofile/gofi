@@ -457,6 +457,7 @@ var catalogPT = map[string]string{
 	"init.cancelled":             "init cancelado — nada foi gravado.",
 	"init.invalid_name":          "nome de projeto inválido %q: use letras minúsculas, dígitos e hífens, começando por uma letra",
 	"init.creating":              "Criando %s em %s",
+	"init.sdk_latest_unknown":    "não deu para ler a última versão do SDK no GitHub, então o projeto usa a %s: %v",
 	"init.toolchain":             "Toolchain",
 	"init.done":                  "Projeto criado em %s",
 	"init.source":                ".claude/ vindo de %s",

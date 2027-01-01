@@ -127,6 +127,9 @@ type Meta struct {
 	Version string
 	Name    string
 	Root    string
+	// SDKGoRef is the Go SDK suggested to a new project; empty suggests
+	// config.DefaultSDKGoRef.
+	SDKGoRef string
 }
 
 // Run displays the interactive wizard and returns the user's choices, or
@@ -139,6 +142,9 @@ type Meta struct {
 func Run(initial *config.GofiConfig, found detect.Result, meta Meta) (*Result, error) {
 	r := newDefaultResult()
 	r.AgentsRef = config.AgentsRefFor(meta.Version)
+	if meta.SDKGoRef != "" {
+		r.SDKURLs[config.LanguageGo] = meta.SDKGoRef
+	}
 	if initial != nil {
 		seedFromConfig(r, initial)
 	} else {

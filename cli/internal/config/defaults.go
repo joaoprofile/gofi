@@ -294,11 +294,19 @@ const SDKGoRepo = "github.com/joaoprofile/gofi-sdk-go"
 // source of this release.
 const SDKGoVersion = "v0.3.0"
 
-// DefaultSDKGoRef is the Go SDK source `gofi init` writes: the release the
-// bundled docs describe, so a new project's docs and toolchain checkout match.
-// The SDK tags each module (gofi/vX.Y.Z, netx/vX.Y.Z, ...) and has no root
-// tag; the orchestrator module's tag pins the release.
-const DefaultSDKGoRef = SDKGoRepo + "@gofi/" + SDKGoVersion
+// SDKGoTagPrefix is the module whose tag pins a release: the SDK tags each
+// module (gofi/vX.Y.Z, netx/vX.Y.Z, ...) and has no root tag.
+const SDKGoTagPrefix = "gofi/"
+
+// DefaultSDKGoRef is the Go SDK source of a new project when GitHub cannot
+// tell the latest release. `gofi init` asks for that one first: a release of
+// the SDK needs no release of the CLI.
+const DefaultSDKGoRef = SDKGoRepo + "@" + SDKGoTagPrefix + SDKGoVersion
+
+// SDKGoRefFor is the source pin of an SDK release, "vX.Y.Z".
+func SDKGoRefFor(version string) string {
+	return SDKGoRepo + "@" + SDKGoTagPrefix + version
+}
 
 // DefaultSourceRoot is the historical source folder name. It is the back-compat
 // fallback used when migrating older configs and when a config omits a path —

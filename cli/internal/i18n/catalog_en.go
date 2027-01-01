@@ -458,6 +458,7 @@ var catalogEN = map[string]string{
 	"init.cancelled":             "init cancelled — nothing was written.",
 	"init.invalid_name":          "invalid project name %q: use lowercase letters, digits and hyphens, starting with a letter",
 	"init.creating":              "Creating %s at %s",
+	"init.sdk_latest_unknown":    "could not read the latest SDK release on GitHub, so the project uses %s: %v",
 	"init.toolchain":             "Toolchain",
 	"init.done":                  "Project created at %s",
 	"init.source":                ".claude/ from %s",

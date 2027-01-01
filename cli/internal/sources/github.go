@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -143,13 +145,8 @@ func (c *Client) advertised(r Ref) string {
 	if c.Token != "" {
 		return ""
 	}
-	resp, err := c.get(fmt.Sprintf("%s/%s/%s.git/info/refs?service=git-upload-pack", c.GitURL, r.Owner, r.Repo))
+	refs, err := c.refs(r)
 	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	refs := packp.NewAdvRefs()
-	if resp.StatusCode != http.StatusOK || refs.Decode(resp.Body) != nil {
 		return ""
 	}
 	tag := "refs/tags/" + r.Ref
@@ -163,6 +160,62 @@ func (c *Client) advertised(r Ref) string {
 		}
 	}
 	return ""
+}
+
+// refs is the list of branches and tags a public repository gives to git.
+func (c *Client) refs(r Ref) (*packp.AdvRefs, error) {
+	resp, err := c.get(fmt.Sprintf("%s/%s/%s.git/info/refs?service=git-upload-pack", c.GitURL, r.Owner, r.Repo))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("status %d", resp.StatusCode)
+	}
+	refs := packp.NewAdvRefs()
+	if err := refs.Decode(resp.Body); err != nil {
+		return nil, err
+	}
+	return refs, nil
+}
+
+// LatestRelease is the highest version among the tags prefix+"vX.Y.Z" of a
+// public repository, e.g. "v0.3.0" for the prefix "gofi/". Pre-releases are
+// left out. r.Ref is not read.
+func (c *Client) LatestRelease(r Ref, prefix string) (string, error) {
+	refs, err := c.refs(r)
+	if err != nil {
+		return "", fmt.Errorf("github tags of %s/%s: %w", r.Owner, r.Repo, err)
+	}
+	latest, highest := "", []int(nil)
+	for name := range refs.References {
+		tag, ok := strings.CutPrefix(name, "refs/tags/"+prefix)
+		if !ok {
+			continue
+		}
+		if v := releaseNumbers(tag); v != nil && slices.Compare(v, highest) > 0 {
+			latest, highest = tag, v
+		}
+	}
+	if latest == "" {
+		return "", fmt.Errorf("github tags of %s/%s: no release %svX.Y.Z", r.Owner, r.Repo, prefix)
+	}
+	return latest, nil
+}
+
+var release = regexp.MustCompile(`^v(\d{1,9})\.(\d{1,9})\.(\d{1,9})$`)
+
+// releaseNumbers is X, Y and Z of "vX.Y.Z", nil when tag is not a release.
+func releaseNumbers(tag string) []int {
+	m := release.FindStringSubmatch(tag)
+	if m == nil {
+		return nil
+	}
+	out := make([]int, 3)
+	for i := range out {
+		out[i], _ = strconv.Atoi(m[i+1])
+	}
+	return out
 }
 
 // openTarball starts the download of a commit's tarball.

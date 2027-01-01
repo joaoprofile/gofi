@@ -165,7 +165,11 @@ func publicGitHub(t *testing.T, files map[string]string) *Client {
 	refs := pkt("# service=git-upload-pack\n") + "0000" +
 		pkt(strings.Repeat("1", 40)+" HEAD\x00symref=HEAD:refs/heads/main agent=git/github\n") +
 		pkt(strings.Repeat("1", 40)+" refs/heads/main\n") +
+		pkt(strings.Repeat("5", 40)+" refs/tags/gofi/v0.10.0\n") +
+		pkt(strings.Repeat("6", 40)+" refs/tags/gofi/v0.11.0-rc.1\n") +
 		pkt(strings.Repeat("2", 40)+" refs/tags/gofi/v0.2.0\n") +
+		pkt(strings.Repeat("7", 40)+" refs/tags/gofi/v0.9.1\n") +
+		pkt(strings.Repeat("8", 40)+" refs/tags/netx/v0.12.0\n") +
 		pkt(strings.Repeat("3", 40)+" refs/tags/v0.8.1\n") +
 		pkt(strings.Repeat("4", 40)+" refs/tags/v0.8.1^{}\n") + "0000"
 	mux := http.NewServeMux()
@@ -186,6 +190,28 @@ func publicGitHub(t *testing.T, files map[string]string) *Client {
 	}
 	c.BaseURL, c.GitURL, c.FilesURL = srv.URL, srv.URL, srv.URL
 	return c
+}
+
+// A new project starts from the newest SDK on GitHub: by number, not by text,
+// of that module only, and never a pre-release. It costs no API quota either.
+func TestLatestReleaseIsTheHighestStableTagOfTheModule(t *testing.T) {
+	c := publicGitHub(t, nil)
+	r, _ := Parse("github.com/owner/repo@gofi/v0.2.0")
+	if got, err := c.LatestRelease(r, "gofi/"); err != nil || got != "v0.10.0" {
+		t.Errorf("latest gofi/ = %q, %v; want v0.10.0", got, err)
+	}
+	// A token is for the API: the public list answers the same with one.
+	c.Token = "x"
+	if got, err := c.LatestRelease(r, "gofi/"); err != nil || got != "v0.10.0" {
+		t.Errorf("latest gofi/ with a token = %q, %v; want v0.10.0", got, err)
+	}
+	if got, err := c.LatestRelease(r, "obs/"); err == nil {
+		t.Errorf("a module without releases answers %q", got)
+	}
+	r.Repo = "missing"
+	if got, err := c.LatestRelease(r, "gofi/"); err == nil {
+		t.Errorf("a repository that does not answer gives %q", got)
+	}
 }
 
 // A new project in an office behind one address finds the API's quota spent:

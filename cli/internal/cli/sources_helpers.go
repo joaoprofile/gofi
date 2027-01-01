@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/joaoprofile/gofi/cli/internal/config"
 	"github.com/joaoprofile/gofi/cli/internal/layout"
@@ -53,6 +54,27 @@ func fetchSource(projectRoot, ref string) (string, sources.Ref, error) {
 		return "", sources.Ref{}, err
 	}
 	return dir, resolved, nil
+}
+
+// latestSDKGoRef is the pin of the newest Go SDK release on GitHub, so a new
+// project gets it from whatever CLI the user has. On failure the ref is empty
+// and the caller falls back to config.DefaultSDKGoRef. The wizard waits for
+// the answer, hence the short timeout.
+func latestSDKGoRef() (string, error) {
+	r, err := sources.Parse(config.DefaultSDKGoRef)
+	if err != nil {
+		return "", err
+	}
+	client, err := sources.NewClient(&sources.Cache{})
+	if err != nil {
+		return "", err
+	}
+	client.HTTP.Timeout = 5 * time.Second
+	version, err := client.LatestRelease(r, config.SDKGoTagPrefix)
+	if err != nil {
+		return "", err
+	}
+	return config.SDKGoRefFor(version), nil
 }
 
 // fetchSDKToProject ensures <projectRoot>/.gofi/gofi-sdk-<language>/ holds the
