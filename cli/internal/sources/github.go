@@ -10,14 +10,24 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/go-git/go-git/v5/plumbing/protocol/packp"
+
+	"github.com/joaoprofile/gofi/cli/internal/i18n"
 )
 
-// Client fetches sources from GitHub. The zero value works against
-// api.github.com without authentication; production use should set Token.
+// Client fetches sources from GitHub. Without a token a public repository is
+// read where git and the browser read it, which GitHub does not meter: the API
+// grants an address 60 anonymous calls an hour, shared by all who are behind
+// it. The API answers for the rest — a token, a private repository, a ref that
+// is a bare commit.
 type Client struct {
-	BaseURL   string       // default: https://api.github.com
+	BaseURL   string       // the API; default: https://api.github.com
+	GitURL    string       // the repositories; default: https://github.com
+	FilesURL  string       // their tarballs; default: https://codeload.github.com
 	Token     string       // default: $GOFI_GITHUB_TOKEN, then $GITHUB_TOKEN
 	HTTP      *http.Client // default: 30s timeout
 	UserAgent string       // default: gofi-cli
@@ -35,6 +45,8 @@ func NewClient(cache *Cache) (*Client, error) {
 	}
 	return &Client{
 		BaseURL:   "https://api.github.com",
+		GitURL:    "https://github.com",
+		FilesURL:  "https://codeload.github.com",
 		Token:     token,
 		HTTP:      &http.Client{Timeout: 30 * time.Second},
 		UserAgent: "gofi-cli",
@@ -45,6 +57,9 @@ func NewClient(cache *Cache) (*Client, error) {
 // Resolve looks up the commit SHA for r.Ref and returns a new Ref with the SHA
 // substituted in. Tags, branches and SHAs all work.
 func (c *Client) Resolve(r Ref) (Ref, error) {
+	if sha := c.advertised(r); sha != "" {
+		return r.WithRef(sha), nil
+	}
 	url := fmt.Sprintf("%s/repos/%s/%s/commits/%s", c.BaseURL, r.Owner, r.Repo, r.Ref)
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
@@ -58,8 +73,7 @@ func (c *Client) Resolve(r Ref) (Ref, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return Ref{}, fmt.Errorf("github resolve %s: HTTP %d: %s", r, resp.StatusCode, string(body))
+		return Ref{}, fmt.Errorf("github resolve %s: %w", r, refused(resp))
 	}
 	var payload struct {
 		SHA string `json:"sha"`
@@ -100,22 +114,11 @@ func (c *Client) FetchTarballTo(resolved Ref, dest string) error {
 		return err
 	}
 
-	url := fmt.Sprintf("%s/repos/%s/%s/tarball/%s", c.BaseURL, resolved.Owner, resolved.Repo, resolved.Ref)
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return err
-	}
-	c.applyHeaders(req)
-
-	resp, err := c.HTTP.Do(req)
+	resp, err := c.openTarball(resolved)
 	if err != nil {
 		return fmt.Errorf("github tarball %s: %w", resolved, err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("github tarball %s: HTTP %d: %s", resolved, resp.StatusCode, string(body))
-	}
 
 	tmpDir := dest + ".tmp"
 	_ = os.RemoveAll(tmpDir)
@@ -132,6 +135,81 @@ func (c *Client) FetchTarballTo(resolved Ref, dest string) error {
 		return fmt.Errorf("install %s: %w", dest, err)
 	}
 	return nil
+}
+
+// advertised is the commit a tag or a branch of a public repository points to,
+// as the repository lists it to git, and "" when the list does not say.
+func (c *Client) advertised(r Ref) string {
+	if c.Token != "" {
+		return ""
+	}
+	resp, err := c.get(fmt.Sprintf("%s/%s/%s.git/info/refs?service=git-upload-pack", c.GitURL, r.Owner, r.Repo))
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	refs := packp.NewAdvRefs()
+	if resp.StatusCode != http.StatusOK || refs.Decode(resp.Body) != nil {
+		return ""
+	}
+	tag := "refs/tags/" + r.Ref
+	// An annotated tag is an object of its own: the commit is what it peels to.
+	if h, ok := refs.Peeled[tag]; ok {
+		return h.String()
+	}
+	for _, name := range []string{tag, "refs/heads/" + r.Ref} {
+		if h, ok := refs.References[name]; ok {
+			return h.String()
+		}
+	}
+	return ""
+}
+
+// openTarball starts the download of a commit's tarball.
+func (c *Client) openTarball(r Ref) (*http.Response, error) {
+	if c.Token == "" {
+		if resp, err := c.get(fmt.Sprintf("%s/%s/%s/tar.gz/%s", c.FilesURL, r.Owner, r.Repo, r.Ref)); err == nil {
+			if resp.StatusCode == http.StatusOK {
+				return resp, nil
+			}
+			resp.Body.Close()
+		}
+	}
+	req, err := http.NewRequest("GET", fmt.Sprintf("%s/repos/%s/%s/tarball/%s", c.BaseURL, r.Owner, r.Repo, r.Ref), nil)
+	if err != nil {
+		return nil, err
+	}
+	c.applyHeaders(req)
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		return nil, refused(resp)
+	}
+	return resp, nil
+}
+
+func (c *Client) get(url string) (*http.Response, error) {
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", c.UserAgent)
+	return c.HTTP.Do(req)
+}
+
+// refused is the error of an API answer other than 200. A spent quota says
+// when it is back and how to have a larger one, instead of the raw answer.
+func refused(resp *http.Response) error {
+	if resp.Header.Get("X-RateLimit-Remaining") == "0" {
+		if at, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil {
+			return errors.New(i18n.T("sources.rate_limit", time.Unix(at, 0).Format("15:04")))
+		}
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
 }
 
 func (c *Client) applyHeaders(req *http.Request) {

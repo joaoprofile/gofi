@@ -116,6 +116,7 @@ var catalogPT = map[string]string{
 	"run.retired.empty":            "nada foi escrito: worktree e branch %s removidas",
 	"skew.installed":               "as skills deste projeto são do gofi %s e este binário é %s: os dois nomeiam pastas e comandos diferentes — rode gofi update com este binário (uma build de desenvolvimento instala as próprias skills com GOFI_AGENTS_LOCAL_DIR=<repo do gofi> gofi update), ou instale o gofi de que as skills são; %s=1 segue assim mesmo",
 	"skew.source":                  "a fonte resolve para o gofi %s e este binário é %s: skills de outro commit escrevem onde este binário não lê — instale antes o gofi desse commit, ou aponte sources.agents para o deste binário (build de desenvolvimento: GOFI_AGENTS_LOCAL_DIR=<repo do gofi>); %s=1 instala assim mesmo",
+	"sources.rate_limit":           "a cota do GitHub por hora para este endereço de rede acabou até %s — tente de novo depois, ou defina GITHUB_TOKEN (o gofi só lê) para ter uma maior",
 	"approve.agent":                "aprovar é da pessoa: um agente não roda gofi change approve nem gofi spec approve — a pessoa roda no terminal dela, aprova no painel do gofi, ou diz na conversa para a ferramenta approve, que o host confirma",
 	"approve.confirm.list":         "vai ser aprovado e selado:",
 	"approve.confirm.ask":          "Aprovar? [s/N]",
