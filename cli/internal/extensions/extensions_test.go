@@ -3,6 +3,7 @@ package extensions
 import (
 	"archive/zip"
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,9 +33,11 @@ func repoRoot(t *testing.T) string {
 }
 
 // TestEmbeddedVSIXMatchesSources is the guard that makes the committed
-// artefact trustworthy: it rebuilds the package from vscode/ and compares
-// bytes. Editing the extension without running `go generate` fails here rather
-// than silently shipping the previous build to users.
+// artefact trustworthy: it rebuilds the package from vscode/ and compares what
+// the two hold, entry by entry. Editing the extension without running
+// `go generate` fails here rather than silently shipping the previous build to
+// users. The zip's own bytes are not compared: the same content compresses
+// differently from one Go release to another (1.26 and 1.27 do).
 func TestEmbeddedVSIXMatchesSources(t *testing.T) {
 	srcDir := filepath.Join(repoRoot(t), vsix.GofiAIDir)
 
@@ -51,9 +54,42 @@ func TestEmbeddedVSIXMatchesSources(t *testing.T) {
 		t.Fatalf("embedded vsix is version %s, sources are %s — run `go generate ./internal/extensions`",
 			embeddedManifest.Version, freshManifest.Version)
 	}
-	if !bytes.Equal(fresh, embedded) {
-		t.Errorf("embedded vsix differs from vscode/ — run `go generate ./internal/extensions`")
+	want, got := entries(t, fresh), entries(t, embedded)
+	for name, body := range want {
+		if old, ok := got[name]; !ok {
+			t.Errorf("embedded vsix lacks %s — run `go generate ./internal/extensions`", name)
+		} else if old != body {
+			t.Errorf("embedded vsix has another %s — run `go generate ./internal/extensions`", name)
+		}
 	}
+	for name := range got {
+		if _, ok := want[name]; !ok {
+			t.Errorf("embedded vsix has %s, which vscode/ does not — run `go generate ./internal/extensions`", name)
+		}
+	}
+}
+
+// entries are the files of a .vsix, by name, decompressed.
+func entries(t *testing.T, data []byte) map[string]string {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatalf("not a readable zip: %v", err)
+	}
+	out := make(map[string]string, len(zr.File))
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatalf("open %s: %v", f.Name, err)
+		}
+		body, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			t.Fatalf("read %s: %v", f.Name, err)
+		}
+		out[f.Name] = string(body)
+	}
+	return out
 }
 
 // TestVSIXLayout pins the parts `code --install-extension` actually reads.
@@ -106,8 +142,8 @@ func TestVSIXLayout(t *testing.T) {
 	}
 }
 
-// TestBuildIsReproducible backs the byte comparison in the staleness test:
-// if packaging were not deterministic, that test would fail at random.
+// TestBuildIsReproducible keeps `go generate` from rewriting the committed
+// artefact when nothing under vscode/ changed.
 func TestBuildIsReproducible(t *testing.T) {
 	srcDir := filepath.Join(repoRoot(t), vsix.GofiAIDir)
 

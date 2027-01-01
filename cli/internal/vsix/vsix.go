@@ -29,8 +29,8 @@ import (
 const GofiAIDir = "vscode"
 
 // zipEpoch is a fixed timestamp for every entry. Real modification times would
-// make the artefact differ on every checkout, and the staleness test compares
-// bytes.
+// make the artefact differ on every checkout, and the committed one change on
+// every `go generate`.
 var zipEpoch = time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC)
 
 // Manifest is the slice of the extension's package.json the .vsix packaging
@@ -103,8 +103,8 @@ func ReadManifest(srcFS fs.FS) (Manifest, error) {
 
 // Build packages the extension rooted at srcFS into .vsix bytes.
 //
-// The output is byte-for-byte reproducible for a given source tree, so a test
-// can rebuild it and compare against the committed artefact to catch drift.
+// The output is byte-for-byte reproducible for a given source tree and Go
+// release: how the standard library compresses may change between releases.
 func Build(srcFS fs.FS) ([]byte, Manifest, error) {
 	manifest, err := ReadManifest(srcFS)
 	if err != nil {
