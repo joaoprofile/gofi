@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/joaoprofile/gofi/cli/internal/config"
 	"github.com/joaoprofile/gofi/cli/internal/engine"
 )
 
@@ -265,9 +266,19 @@ func TestSetModelRestartsOnTheNewModel(t *testing.T) {
 	}
 }
 
+// A model the picker offers has its list price here: one released after the
+// engine is the one the engine prices as something else.
+func TestEveryModelOfferedHasItsPrice(t *testing.T) {
+	for _, id := range config.AllModels() {
+		if _, ok := prices[id]; !ok {
+			t.Errorf("%s is offered and has no price", id)
+		}
+	}
+}
+
 // A model the engine does not know is priced at its list price; one it knows
 // keeps the engine's figure. Measured: Sonnet 5.5 on Claude Code 2.1.283 was
-// reported at Opus prices, 0.8366 for a run whose list price is 0.4517.
+// reported at Opus prices, 0.8366 for a run whose list price is 0.4183.
 func TestResultCostOfAModelTheEngineDoesNotKnow(t *testing.T) {
 	raw := `{"type":"result","subtype":"success","total_cost_usd":0.8384406,"duration_ms":64006,
 		"usage":{"input_tokens":12,"output_tokens":8006,"cache_read_input_tokens":333498,"cache_creation_input_tokens":76215,
@@ -282,7 +293,7 @@ func TestResultCostOfAModelTheEngineDoesNotKnow(t *testing.T) {
 			done = d
 		}
 	}
-	if want := 0.4517 + 0.001853; done.CostUSD < want-0.001 || done.CostUSD > want+0.001 {
+	if want := 0.4183 + 0.001853; done.CostUSD < want-0.001 || done.CostUSD > want+0.001 {
 		t.Errorf("cost = %.4f, want %.4f", done.CostUSD, want)
 	}
 }

@@ -612,7 +612,7 @@ ai:
     tiers:                       # optional: pin each tier
         light: claude-haiku-5-5
         standard: claude-sonnet-5-5
-        deep: claude-opus-5-5
+        deep: claude-opus-5-6
 loop:
     max_iterations: 6            # ways back to work before the run is exhausted
     budget_usd: 5                # optional: a ceiling per run; without it, no spending limit

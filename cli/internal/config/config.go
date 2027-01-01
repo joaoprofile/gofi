@@ -29,15 +29,19 @@ const (
 	LanguagePython = "python"
 	LanguageNodeJS = "nodejs"
 
+	ModelFable52  = "claude-fable-5-2"
 	ModelFable51  = "claude-fable-5-1"
 	ModelFable5   = "claude-fable-5"
+	ModelOpus56   = "claude-opus-5-6"
 	ModelOpus55   = "claude-opus-5-5"
 	ModelOpus5    = "claude-opus-5"
 	ModelOpus48   = "claude-opus-4-8"
 	ModelOpus47   = "claude-opus-4-7"
+	ModelSonnet56 = "claude-sonnet-5-6"
 	ModelSonnet55 = "claude-sonnet-5-5"
 	ModelSonnet5  = "claude-sonnet-5"
 	ModelSonnet46 = "claude-sonnet-4-6"
+	ModelHaiku55  = "claude-haiku-5-5"
 	ModelHaiku45  = "claude-haiku-4-5"
 
 	// DefaultModel is what the init wizard preselects. It is pinned rather than
@@ -135,16 +139,20 @@ type Model struct {
 // Model* const above) and it appears in every picker at once.
 func Models() []Model {
 	return []Model{
-		{ModelFable51, "Fable 5.1", "most capable"},
+		{ModelFable52, "Fable 5.2", "most capable"},
+		{ModelFable51, "Fable 5.1", ""},
 		{ModelFable5, "Fable 5", ""},
+		{ModelOpus56, "Opus 5.6", ""},
 		{ModelOpus55, "Opus 5.5", ""},
 		{ModelOpus5, "Opus 5", ""},
 		{ModelOpus48, "Opus 4.8", ""},
 		{ModelOpus47, "Opus 4.7", ""},
-		{ModelSonnet55, "Sonnet 5.5", "fast & sharp"},
+		{ModelSonnet56, "Sonnet 5.6", "fast & sharp"},
+		{ModelSonnet55, "Sonnet 5.5", ""},
 		{ModelSonnet5, "Sonnet 5", ""},
 		{ModelSonnet46, "Sonnet 4.6", ""},
-		{ModelHaiku45, "Haiku 4.5", "fastest"},
+		{ModelHaiku55, "Haiku 5.5", "fastest"},
+		{ModelHaiku45, "Haiku 4.5", ""},
 	}
 }
 
