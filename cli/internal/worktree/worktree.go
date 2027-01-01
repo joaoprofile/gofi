@@ -568,7 +568,17 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 // the loop's own commit, rebase and fast-forward they would rewrite derived
 // files mid-operation — a rebase aborted for "local changes", a base left
 // dirty after landing. Here gofi regenerates the derived files itself.
+//
+// A command over the list of worktrees waits for the one under way, of this
+// run or of another.
 func gitEnv(ctx context.Context, dir string, env []string, args ...string) (string, error) {
+	if listsWorktrees(args) {
+		release, err := lockWorktrees(ctx, dir)
+		if err != nil {
+			return "", err
+		}
+		defer release()
+	}
 	args = append([]string{"-c", "core.hooksPath=" + os.DevNull}, args...)
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
