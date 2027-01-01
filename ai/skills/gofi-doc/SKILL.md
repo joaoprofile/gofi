@@ -1,6 +1,6 @@
 ---
 name: gofi-doc
-description: Documentation Generator (Frontend & QA) — papel interno do loop do gofi — despachado pelo `gofi run`, não é slash command.
+description: Documentation Generator (Frontend & QA) — papel interno, conduzido pelo gofi a pedido; não é slash command.
 ---
 
 # gofi-doc — Documentation Generator (Frontend & QA)
@@ -43,7 +43,7 @@ Base: AGENTS.md §Convenção de leitura dos agents. **Sempre, na ordem** → `r
 7. `specs/{contexto}/spec.md` se existe — requisitos e cenários do contrato (`gofi show …#REQ-NN`); formato 2: `sdd-{contexto}.md`.
 8. `prd/{contexto}/prd-{contexto}.md` se existe — visão, glossário, motivação.
 
-Layout convencional de `services/` e a regra de ouro do `wire.go` → `reference/project-discovery.md` §Layout convencional do projeto.
+Layout de `services/` e regra do `wire.go` → `reference/project-discovery.md` §Layout convencional do projeto.
 
 ## Workflow
 
@@ -84,7 +84,7 @@ Escreve só em `docs/{contexto}/` (nunca flat em `docs/`; mesmo recurso sobrescr
 
 ## Referências
 
-Abra uma referência com `gofi show .claude/skills/gofi-doc/reference/<arquivo>.md` (lista as seções com as linhas) e leia só a seção que o passo pede; ou busque com `gofi find --in skills "<tema>"`.
+Abra uma referência com `gofi show .claude/gofi/roles/gofi-doc/reference/<arquivo>.md` (lista as seções com as linhas) e leia só a seção que o passo pede; ou busque com `gofi find --in skills "<tema>"`.
 
 | Arquivo | O que tem | Quando abrir |
 |---------|-----------|--------------|

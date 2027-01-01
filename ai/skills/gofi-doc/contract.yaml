@@ -27,10 +27,7 @@ tier: light
 produces: docs
 intents: [documente, documentar, documentação, doc]
 needs: [context]
+# No stage: the loop does not dispatch it (0004, §7). Its turn there got the
+# delivery's brief and wrote the commit message again; the docs are asked for.
 visibility: internal
-stage: deliver
-# The contract's doc is of the routes: a change that touched no API has none
-# to write (0002, D17).
-triggers:
-  - all: [diff.touches(api)]
 tools: [read, edit, write, search, gofi]

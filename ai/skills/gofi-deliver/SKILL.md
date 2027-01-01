@@ -32,12 +32,11 @@ Próprias do `gofi-deliver`:
 <o que mudou: uma linha por camada ou componente>
 ```
 
-`tipo` como o histórico do projeto já usa (`git log --oneline -20`): `feat`
-para requisito novo, `fix` para correção de defeito, `refactor` quando o
+`tipo`: `feat` para requisito novo, `fix` para correção de defeito, `refactor` quando o
 comportamento não muda.
 
 ## Workflow
 
-1. `gofi show <pasta da mudança>/proposal.md` (o turno diz qual; `gofi change list` mostra) — `## Por quê` e `## O que muda`.
-2. O escopo do turno (o que o grafo diz que mudou) e `git log --oneline -20`.
+1. A proposta, que o turno traz — `## Por quê` e `## O que muda`.
+2. O escopo do turno (o que o grafo diz que mudou).
 3. Grave a mensagem no caminho que o turno indica e encerre.
