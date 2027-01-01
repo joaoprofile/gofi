@@ -29,7 +29,7 @@ markdown. **Toda fase atualiza o frontmatter** (`status`, `versao_*`,
 ---
 contexto: {contexto}
 servicos: [{servico}, ...]        # binários/pacotes que hospedam o contexto
-status: adotado | prd | spec | em_implementacao | implementado | aprovado | reprovado
+status: adotado | prd | spec | em_implementacao | implementado | auditado | reprovado
 ressalvas: 0                      # só após QA: MAJOR + MINOR pendentes
 versao: "1.0"                     # baseline consolidada do CONTEXTO (nasce em 1.0)
 versao_prd: "{X.Y}"               # ou n/a
@@ -85,7 +85,7 @@ Integrações externas: {lista ou "nenhuma"}
 ---
 contexto: {contexto}
 servicos: [...]
-status: {adotado|prd|spec|em_implementacao|implementado|aprovado|reprovado}
+status: {adotado|prd|spec|em_implementacao|implementado|auditado|reprovado}
 ressalvas: {N}                    # só após QA
 versao: "1.0"                     # baseline consolidada do CONTEXTO (nasce em 1.0)
 versao_prd: "{X.Y}" | n/a         # ponteiro p/ o doc PRD (versão própria dele)

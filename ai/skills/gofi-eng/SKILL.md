@@ -46,20 +46,6 @@ Próprias desta skill:
    com o contexto (`pedidos/REQ-04`) quando a mudança toca mais de um. Todo
    cenário ADICIONADO ou MODIFICADO tem o seu teste.
 
-## Pré-execução
-
-Antes de qualquer linha de código (detalhe de cada passo →
-`reference/pre-execution.md` §Pré-execução obrigatória):
-
-1. Passos 1–4 da *Convenção de leitura dos agents* (AGENTS.md): `.gofi.yaml`, `AGENTS.md`, `project.md`, `memory/contexts/{contexto}.md` (handoff do gofi-spec).
-2. A mudança — `gofi change list` para o id; os deltas (`deltas/{ctx}.md` da pasta da mudança, que `gofi change list` mostra), o design e o `tasks.md` quando houver. Requisito vivo citado: `gofi show specs/{ctx}/spec.md#REQ-NN`. Contexto inteiro: `gofi show ctx:{contexto}`. Nunca a spec inteira.
-3. Código: `gofi find --in code` / `gofi show` pelo grafo; busca literal só declarada.
-4. `.claude/knowledge/INDEX.md` (núcleo ⬤ + módulos da tarefa, inclui `expertise/diagramming/conventions.md`) e `.claude/knowledge/eng/*.md`.
-5. `sdk/<lang>/`: `knowledge/absolute-rules.md` e, de cada camada que vai escrever, `knowledge/layer-<camada>.md` quando existir — o resumo diz quando abrir o detalhe; sem resumo, `knowledge/{structure,layers,naming}.md`. Armadilhas pelo INDEX, `api/INDEX.md` + só os pacotes pertinentes (ou `gofi find --in sdk "<símbolo>"`), e de `boilerplates/` só o da camada que você vai escrever — nunca por glob.
-6. Confirmar ambiguidades com o dev **antes** de escrever código.
-7. Refactor/migração/reescrita: **perguntar onde está o legado** e lê-lo antes de gerar.
-8. Editando contexto já implementado: **análise de impacto** nos consumidores pelo grafo em modo `deep`.
-
 ## Workflow
 
 As suas tarefas são as da camada `domain` que o turno lista, na ordem do plano;
@@ -77,6 +63,8 @@ o texto completo de cada passo → `reference/workflow-steps.md` §Domínio.
 Sem plano: as seções §Dados, §Domínio, §Integração e §API de
 `reference/workflow-steps.md`, nessa ordem — os testes continuam do `gofi-test`.
 
+Refactor/migração/reescrita: **pergunte onde está o legado** e leia-o antes de gerar. Editando contexto já implementado: **análise de impacto** nos consumidores pelo grafo em modo `deep`.
+
 Regras universais (cross-language): `reference/rules-core.md`. Regras por tema
 da linguagem: `.claude/sdk/<lang>/knowledge/*.md` (ver tabela),
 absolutas em `.claude/sdk/<lang>/knowledge/absolute-rules.md`.
@@ -85,31 +73,15 @@ Repositório adotado (`//gofi:context` no legado, só aditivo) →
 
 ## Saída e memória
 
-- **Índice:** num turno do loop, nada — o loop reindexa depois do turno. Fora
-  dele, `gofi index code` (`--deep` só se for afirmar que nada mais usa o que
-  mudou).
 - `.claude/memory/contexts/{contexto}.md`: `## Estado atual` reescrito e
   frontmatter (`status`, `atualizado`); a linha do Histórico só quando a
   mudança fecha; `.claude/memory/project.md` só se nasceu serviço/binário novo.
 - Spec viva e mudança: **não se editam** (lei 1). Tarefas feitas são marcadas
   no `tasks.md`, quando houver — ele é derivado, não selado.
-- Output: `### Arquivos criados` (com o par de migrations) · `### Decisões` ·
-  `### Próximos passos` (migration, env). No loop, o próximo é decidido pelo loop.
 - Detalhe e template → `reference/memory-and-output.md`. Correção ou padrão
   novo do usuário → `.claude/expertise/harness-protocols/learning.md`.
 
 ## Referências
-
-Abra uma referência com `gofi show .claude/gofi/roles/gofi-eng/reference/<arquivo>.md` (lista as seções com as linhas) e leia só a seção que o passo pede; ou busque com `gofi find --in skills "<tema>"`.
-
-| Arquivo | O que tem | Quando abrir |
-|---|---|---|
-| `pre-execution.md` | Pré-execução completa: spec por `gofi find`, grafo de código, sdk, legado, impacto | Início da tarefa |
-| `workflow-steps.md` | Os 13 passos com todo o detalhe, por camada (§Dados, §Domínio, §Integração, §API, §Testes) | Ao executar cada passo |
-| `rules-core.md` | `//gofi:context`, análise de impacto, mocks, testes, regressão, spec, clean code | Sempre que escrever código |
-| `legacy-adoption.md` | Gravar `//gofi:context` num repositório adotado | Após `gofi init` em base existente |
-| `memory-and-output.md` | Atualização de memória/spec ao concluir + output esperado | Ao fechar |
-| `.claude/expertise/harness-protocols/learning.md` | Aprendizado contínuo, knowledge domínio-neutro | Quando o usuário corrigir/ensinar |
 
 Regras por tema da linguagem-alvo moram em `.claude/sdk/<lang>/knowledge/` (hoje Go);
 abra com `gofi show` e leia só a seção pedida:
@@ -124,3 +96,30 @@ abra com `gofi show` e leia só a seção pedida:
 | `events-scheduling-rules.md` | Loader, processor de scheduler, decider/executor sobre `msq`, `Type*` do envelope, consumer naming, rollup | Eventos, cron, motor de decisão |
 | `shared-packages-rules.md` | Helpers comuns, `money`, `bucket`, `mail`, identidade de nuvem, observabilidade | Ao usar pacote comum |
 | `rbac.md` | Matriz role → recurso → ações, helper único de gate no handler, regras do alvo no service | Handler com autorização |
+
+## Fora do loop
+
+Numa sessão conduzida o pedido chega sem a mudança nem o que ler. Antes de
+qualquer linha de código (detalhe → `reference/pre-execution.md` §Pré-execução obrigatória):
+
+1. Passos 1–4 da *Convenção de leitura dos agents* (AGENTS.md): `.gofi.yaml`, `AGENTS.md`, `project.md`, `memory/contexts/{contexto}.md` (handoff do gofi-spec).
+2. A mudança — `gofi change list` para o id; os deltas (`deltas/{ctx}.md` da pasta da mudança, que `gofi change list` mostra), o design e o `tasks.md` quando houver. Requisito vivo citado: `gofi show specs/{ctx}/spec.md#REQ-NN`. Contexto inteiro: `gofi show ctx:{contexto}`. Nunca a spec inteira.
+3. Código: `gofi find --in code` / `gofi show` pelo grafo; busca literal só declarada.
+4. `.claude/knowledge/INDEX.md` (núcleo ⬤ + módulos da tarefa, inclui `expertise/diagramming/conventions.md`) e `.claude/knowledge/eng/*.md`.
+5. `sdk/<lang>/`: `knowledge/absolute-rules.md` e os resumos `knowledge/layer-*.md` das camadas que vai escrever — cada um diz quando abrir o detalhe; sem resumo, `knowledge/{structure,layers,naming}.md`. Armadilhas pelo INDEX, `api/INDEX.md` + só os pacotes pertinentes (ou `gofi find --in sdk "<símbolo>"`), e de `boilerplates/` só o da camada que você vai escrever — nunca por glob.
+6. Confirmar ambiguidades com o dev **antes** de escrever código.
+
+Ao fechar: `gofi index code` (`--deep` só se for afirmar que nada mais usa o que
+mudou) e o output `### Arquivos criados` (com o par de migrations) ·
+`### Decisões` · `### Próximos passos` (migration, env).
+
+Abra uma referência com `gofi show .claude/gofi/roles/gofi-eng/reference/<arquivo>.md` (lista as seções com as linhas) e leia só a seção que o passo pede; ou busque com `gofi find --in skills "<tema>"`.
+
+| Arquivo | O que tem | Quando abrir |
+|---|---|---|
+| `pre-execution.md` | Pré-execução completa: spec por `gofi find`, grafo de código, sdk, legado, impacto | Início da tarefa |
+| `workflow-steps.md` | Os 13 passos com todo o detalhe, por camada (§Dados, §Domínio, §Integração, §API, §Testes) | Ao executar cada passo |
+| `rules-core.md` | `//gofi:context`, análise de impacto, mocks, testes, regressão, spec, clean code | Sempre que escrever código |
+| `legacy-adoption.md` | Gravar `//gofi:context` num repositório adotado | Após `gofi init` em base existente |
+| `memory-and-output.md` | Atualização de memória/spec ao concluir + output esperado | Ao fechar |
+| `.claude/expertise/harness-protocols/learning.md` | Aprendizado contínuo, knowledge domínio-neutro | Quando o usuário corrigir/ensinar |

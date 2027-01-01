@@ -21,19 +21,26 @@ conformidade por requisito é do `gofi-qa-conformance`, os testes do
 `gofi-qa-tests`, a segurança do `gofi-qa-security`, os dados do
 `gofi-qa-data`, a tela do `gofi-qa-ui`. Sozinho, você audita tudo.
 
----
-
 ## Leis, severidade e saída
 
 **Leia sempre, antes do workflow:** `reference/laws-and-verdict.md` — as leis
 do QA, a severidade de cada problema e o formato do laudo, do veredicto e da
 memória. As lentes da auditoria leem o mesmo arquivo, e só ele.
 
----
+## Workflow
 
-## Pré-execução obrigatória
+1. **Ler o grafo** — fora do loop, `gofi index code` primeiro: `gofi_graph_index.json` → `gofi_graph_report.md` do escopo → `gofi show <símbolo>`. → `reference/graph-audit.md` §Auditar é consultar o grafo, não varrer o código
+2. **Auditar a corrente do contexto** com `gofi show ctx:{contexto}` — lacuna é achado, julgada. **Por cenário:** todo cenário ADICIONADO ou MODIFICADO tem um teste com `gofi:tests REQ-NN.n` que o prova e passa; o requisito tem o símbolo com `gofi:implements REQ-NN`; o código segue o design (dados, contratos, erros, Mapa de requisitos). Cenário sem teste é MAJOR; teste que não prova o cenário, também. → `reference/graph-audit.md` §Auditar a corrente do contexto
+3. **Validar o modo do grafo** antes de qualquer "não há violação". → `reference/graph-audit.md` §Validar o modo do grafo antes de escrever "não há violação"
+4. **Aplicar o checklist da linguagem** (`.claude/sdk/<lang>/knowledge/qa-checklist.md`), todos os itens relevantes.
+5. **Itens cross-language** (conformidade, camadas, testabilidade + regressão, segurança, knowledge user-treinado). → `.claude/expertise/code-review/checklist-cross-language.md`
+6. **Itens Go/PostgreSQL/dinheiro** quando o contexto os toca (escrita/statements, repository aggregate e transação, driver, índices, `services/common/money`). → `.claude/sdk/<lang>/knowledge/qa-checklist-postgres.md` (bootstrap do `main.go` fica em `qa-checklist.md`)
+7. **Classificar** cada achado pela tabela de severidade e gravar o veredicto; fora do loop, também o laudo de *Output esperado*.
+8. **Fechar**: memória do contexto e reindexação (Lei comum 3). A spec e a mudança **não se editam**. → `reference/memory-and-spec-update.md`
 
-Segue a *Convenção de leitura dos agents* do AGENTS.md, com estes pontos do QA:
+## Fora do loop
+
+Pré-execução obrigatória. Segue a *Convenção de leitura dos agents* do AGENTS.md, com estes pontos do QA:
 
 1. Ler `.gofi.yaml` (raiz) — extrair `project.language`, `project.name`
 2. O `AGENTS.md` da raiz (já carregado) — mapa de paths físicos
@@ -44,21 +51,9 @@ Segue a *Convenção de leitura dos agents* do AGENTS.md, com estes pontos do QA
 7. Ler **knowledge per-agent**: `.claude/knowledge/qa/*.md` (user-treinado)
 8. Para `project.language`: `qa-checklist.md`, `absolute-rules.md`, módulos indicados, referência gerada do SDK (`api/INDEX.md` → pacotes usados) e boilerplates. → `reference/pre-execution.md` §Linguagem-alvo (passo 8)
 
----
+### Output esperado
 
-## Workflow
-
-1. **Reindexar e ler o grafo.** `gofi index code` primeiro; depois `gofi_graph_index.json` → `gofi_graph_report.md` do escopo → `gofi show <símbolo>`. → `reference/graph-audit.md` §Auditar é consultar o grafo, não varrer o código
-2. **Auditar a corrente do contexto** com `gofi show ctx:{contexto}` — lacuna é achado, julgada. **Por cenário:** todo cenário ADICIONADO ou MODIFICADO tem um teste com `gofi:tests REQ-NN.n` que o prova e passa; o requisito tem o símbolo com `gofi:implements REQ-NN`; o código segue o design (dados, contratos, erros, Mapa de requisitos). Cenário sem teste é MAJOR; teste que não prova o cenário, também. → `reference/graph-audit.md` §Auditar a corrente do contexto
-3. **Validar o modo do grafo** antes de qualquer "não há violação". → `reference/graph-audit.md` §Validar o modo do grafo antes de escrever "não há violação"
-4. **Aplicar o checklist da linguagem** (`.claude/sdk/<lang>/knowledge/qa-checklist.md`), todos os itens relevantes.
-5. **Itens cross-language** (conformidade, camadas, testabilidade + regressão, segurança, knowledge user-treinado). → `.claude/expertise/code-review/checklist-cross-language.md`
-6. **Itens Go/PostgreSQL/dinheiro** quando o contexto os toca (escrita/statements, repository aggregate e transação, driver, índices, `services/common/money`). → `.claude/sdk/<lang>/knowledge/qa-checklist-postgres.md` (bootstrap do `main.go` fica em `qa-checklist.md`)
-7. **Classificar** cada achado pela tabela de severidade abaixo e emitir o laudo no formato de *Output esperado*.
-8. **Fechar**: memória do contexto e reindexação (Lei comum 3). A spec e a mudança **não se editam**. → `reference/memory-and-spec-update.md`
-
----
-
+```
 ## Auditoria — {Contexto}
 
 ### Conformidade com spec: ✅ / ⚠️ / ❌
@@ -91,14 +86,10 @@ Segue a *Convenção de leitura dos agents* do AGENTS.md, com estes pontos do QA
 ✅ Aprovado / ⚠️ Aprovado com ressalvas / ❌ Reprovado — corrigir blockers antes de merge
 ```
 
----
-
-## Referências
-
-Abra uma referência com `gofi show .claude/skills/gofi-qa/reference/<arquivo>.md` (lista as seções com as linhas) e leia só a seção que o passo pede; ou busque com `gofi find --in skills "<tema>"`.
+Abra uma referência com `gofi show .claude/gofi/roles/gofi-qa/reference/<arquivo>.md` (lista as seções com as linhas) e leia só a seção que o passo pede; ou busque com `gofi find --in skills "<tema>"`.
 
 | Arquivo | O que tem | Quando abrir |
-|---------|-----------|--------------|
+|---|---|---|
 | `reference/pre-execution.md` | Detalhe dos passos 5, 6 e 8 da pré-execução | Ao ler spec, knowledge e SDK |
 | `reference/graph-audit.md` | Lei do grafo completa, corrente do contexto, reindexação, modo `fast`/`deep` | Workflow 1–3; antes de toda busca literal ou prova de ausência |
 | `.claude/expertise/code-review/checklist-cross-language.md` | Conformidade, camadas, testabilidade, segurança, knowledge user-treinado, lei do teste de regressão | Workflow 5, em todo contexto |

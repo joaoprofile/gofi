@@ -12,7 +12,7 @@ Após a auditoria:
 
 Pós-baseline v1.0, a auditoria **não** apende entrada datada. Ao concluir:
 1. **Refresh do `## Estado atual`** — reflita o veredicto e as pendências abertas/fechadas (o score vira estado, não changelog).
-2. **Adicione uma linha** ao `## Histórico de versões` + atualize `atualizado` no frontmatter: `| v{X.Y} | {data} | QA {aprovado/reprovado} — {resumo} |`.
+2. Atualize `atualizado` no frontmatter. O `## Histórico de versões` não ganha linha aqui: só quando a mudança fecha (arquivada).
 
 Protocolo em `.claude/expertise/harness-protocols/memory.md`.
 

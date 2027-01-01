@@ -3,12 +3,12 @@
 ## Atualização de memória ao concluir
 
 > **Como gravar:** `gofi memory write {contexto}` com o arquivo inteiro pela entrada
-> padrão — não `Edit`/`Write`. O Claude Code trata `.claude/` como sensível e pede
+> padrão (num turno do loop, a ferramenta `memory_write`) — não `Edit`/`Write`. O Claude Code trata `.claude/` como sensível e pede
 > aprovação a cada edição ali; numa fase conduzida ninguém aprova, e a memória não
 > fecha. O comando confere o frontmatter (`contexto`, `versao`, `status`, `keywords`)
 > antes de gravar. Protocolo: `.claude/expertise/harness-protocols/memory.md`.
 
-**Primeiro, atualize o grafo.** As fases seguintes (`gofi-qa`, `gofi-doc`) e a
+**Primeiro, atualize o grafo** — fora do loop; num turno dele o loop reindexa depois do turno, e este passo não existe. As fases seguintes (`gofi-qa`, `gofi-doc`) e a
 próxima tarefa consultam o mapa antes de qualquer commit — e só no commit o
 hook de pre-commit o atualiza. Sem isto o QA auditaria um
 mapa que não contém a implementação recém-escrita:
@@ -32,7 +32,7 @@ Depois, aplicar **todas** as três:
 
 Pós-baseline v1.0, a memória **não** acumula entradas datadas. Ao concluir a implementação:
 1. **Refresh do `## Estado atual`** da cabeça — reescreva o que mudou (arquivos criados + decisões não-óbvias entram como as-built vigente, não como changelog).
-2. **Adicione uma linha** ao `## Histórico de versões` e bumpe `versao` no frontmatter (1.0→1.1 melhoria, →2.0 estrutural): `| v1.1 | {data} | {resumo curto} |`.
+2. O `## Histórico de versões` e o `versao` **não mudam aqui**: a linha entra, e a versão sobe, uma vez, quando a mudança fecha (arquivada).
 3. O detalhe/porquê vive no commit e na spec — não na memória.
 
 Protocolo completo em `.claude/expertise/harness-protocols/memory.md`.
@@ -60,8 +60,8 @@ a aprovação. A implementação não as corrige para casar com o código.
 - **Divergiu de contrato, dado ou Mapa de requisitos?** É decisão: pare e
   pergunte (conduzido pelo gofi, no arquivo de `.gofi/elicit/`). O `/gofi-spec`
   registra a resposta na mudança e ela volta a pedir `gofi change approve`.
-- **Arquivo a mais, helper, teste** — é o como, e é seu: o design não fixa a
-  estrutura de arquivos.
+- **Arquivo a mais, helper** — é o como, e é seu: o design não fixa a
+  estrutura de arquivos. Teste não: é do `gofi-test`.
 - **`tasks.md`** é derivado: marque `[x]` nas tarefas concluídas.
 - A spec viva só muda quando a mudança é aceita e arquivada
   (`gofi change archive`), e a versão sobe aí.
@@ -74,12 +74,10 @@ a aprovação. A implementação não as corrige para casar com o código.
 - {pathContext}model/dto.go
 - {pathContext}service/errors.go
 - {pathContext}service/{contexto}_service.go
-- {pathContext}service/{contexto}_service_test.go
 - {pathContext}repository/{contexto}_repository.go
 - {pathContext}adapter/iam_adapter.go    (se aplicável)
 - {pathContext}handler/middleware.go     (se aplicável)
 - {pathContext}handler/{contexto}_handler.go
-- {pathContext}handler/{contexto}_handler_test.go
 - {pathContext}handler/auth_handler.go   (se aplicável)
 - {pathService}/.migrations/{N}_{contexto}.up.sql    ← par obrigatório
 - {pathService}/.migrations/{N}_{contexto}.down.sql  ← par obrigatório (DROP em ordem inversa, com IF EXISTS)

@@ -17,7 +17,7 @@ Aplicar as três:
 
 Pós-baseline v1.0, **não** apende entrada datada. Ao concluir:
 1. **Refresh do `## Estado atual`** — recursos provisionados, ambientes cobertos, coexistência legado↔novo e decisões entram como as-built vigente.
-2. **Adicione uma linha** ao `## Histórico de versões` + atualize `atualizado` no frontmatter (inclua o plan `N add/change/destroy` no resumo).
+2. Atualize `atualizado` no frontmatter (o plan `N add/change/destroy` entra no `## Estado atual`). O `## Histórico de versões` só ganha linha quando a mudança fecha (arquivada).
 
 Protocolo em `.claude/expertise/harness-protocols/memory.md`.
 

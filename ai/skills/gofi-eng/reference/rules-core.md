@@ -47,6 +47,9 @@ Aplicam-se em todo contexto, em qualquer linguagem suportada:
   `.claude/expertise/ddd-architecture/impact-analysis-on-change.md`; mecânica do scan em
   `.claude/sdk/go/knowledge/value-objects.md` §"O contrato posicional é do TIPO,
   não do repo".
+- **Quem escreve teste é o `gofi-test`**, a partir dos cenários: o implementador
+  não cria nem altera arquivo de teste. As três regras abaixo dizem o que a
+  entrega leva, não quem escreve.
 - **Mocks são handcraft.** Mock de repository com fn fields no service test;
   stub de service com campos de retorno no handler test. Sem frameworks de
   mock externos. Mock implementa todos os métodos da interface, incluindo

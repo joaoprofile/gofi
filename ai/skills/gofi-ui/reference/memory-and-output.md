@@ -25,7 +25,7 @@ Depois, aplicar **todas** as três:
 
 Pós-baseline v1.0, **não** apende entrada datada. Ao concluir a UI:
 1. **Refresh do `## Estado atual`** — telas, componentes novos no DS e decisões de UX entram como as-built (estados cobertos loading/empty/error/success; acessibilidade contraste/teclado/aria verificada).
-2. **Adicione uma linha** ao `## Histórico de versões` + atualize `atualizado` no frontmatter.
+2. Atualize `atualizado` no frontmatter. O `## Histórico de versões` só ganha linha quando a mudança fecha (arquivada).
 
 Protocolo em `.claude/expertise/harness-protocols/memory.md`.
 

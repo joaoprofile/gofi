@@ -35,7 +35,7 @@ O que toda auditoria segue: o `gofi-qa` e cada uma das suas lentes.
 ## Saída e memória
 
 - **Veredicto como dado:** `gofi verdict write {contexto}` com o JSON pela entrada padrão — `result` (`aprovado` | `reprovado`) e um achado por problema: `severity` (blocker, major, minor, suggestion), `rule` (o cenário `{ctx}/REQ-NN.n`, o princípio ou a regra do checklist), `symbol` quando há um nó do grafo, `file`/`line`, `owner` e `message`. O `owner` diz quem corrige: `eng` (o código não cumpre a mudança), `spec` (o contrato está errado ou incompleto — cenário, requisito, design) ou `pd` (lacuna de negócio). O `file` é **onde a correção vai**: achado que se corrige com um teste (falta o teste de um cenário, a regressão de um defeito corrigido, uma asserção que não prova) aponta o arquivo de teste — existente ou o que deveria existir —, nunca o código testado; o loop leva achado de teste a quem escreve os testes, e de código a quem escreveu o código. O comando confere a coerência, calcula a impressão digital e grava `status` e `ressalvas` na memória — é o que o condutor lê. → `reference/memory-and-spec-update.md` §3
-- **Memória do contexto:** refresh do `## Estado atual` + 1 linha no `## Histórico de versões` (`gofi memory write`), **antes** do veredicto — ele grava `status`, `ressalvas` e `atualizado` por cima.
+- **Memória do contexto:** refresh do `## Estado atual` (`gofi memory write`; o Histórico só ganha linha quando a mudança fecha), **antes** do veredicto — ele grava `status`, `ressalvas` e `atualizado` por cima.
 
   | Veredicto (`result`) | `status` na memória | `ressalvas` |
   |---|---|---|
@@ -52,7 +52,3 @@ O que toda auditoria segue: o `gofi-qa` e cada uma das suas lentes.
   isso no laudo: quem corrige é o `/gofi-spec`, numa mudança.
 - Padrão novo → `.claude/sdk/<lang>/knowledge/<topico>.md`, para o `gofi-eng` evitar reincidência.
 - Detalhe completo → `reference/memory-and-spec-update.md`; aprendizado → `.claude/expertise/harness-protocols/learning.md`.
-
-### Output esperado
-
-```

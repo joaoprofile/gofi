@@ -54,15 +54,15 @@ audita — e o documento pode ser editado em todas elas. **Nenhuma dessas ediç�
 bumpa.** A versão sobe, e o Histórico ganha a sua linha, **uma vez**: quando o
 fluxo inteiro fecha, com documento e código alterados e a auditoria aprovada.
 
-- Quem fecha o fluxo é o `gofi-qa`, ao aprovar: se o fluxo passou no teste
-  (mudou comportamento que já roda em produção), é ele que sobe a versão da spec
-  — e a do PRD, se o PRD também mudou — e escreve a linha do Histórico.
+- Quem fecha o fluxo é o CLI, ao arquivar a mudança aceita
+  (`gofi change archive`): é ele que sobe a versão da spec viva. O `gofi-qa`
+  aprova e não bumpa nada.
 - `gofi-spec`, `gofi-pd`, `gofi-eng`, `gofi-ui` e `gofi-ops` nunca bumpam no meio
   do fluxo, nem registrando decisões que uma implementação pediu.
 - Reprovou? Nada sobe; o fluxo continua aberto até a aprovação.
 
 Exemplo: *corrigir o log do pricing*, que já roda em produção. O PRD e a spec
-são ajustados, o código muda, o QA aprova — **aí** a spec vai de `1.2` a `1.3`,
+são ajustados, o código muda, o QA aprova e a mudança é arquivada — **aí** a spec vai de `1.2` a `1.3`,
 uma vez, com uma linha de Histórico. Se a correção não mudar comportamento
 (só o texto do documento estava errado), nada sobe.
 

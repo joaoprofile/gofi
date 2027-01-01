@@ -28,7 +28,8 @@ Próprias do `gofi-test`:
 3. **Nada de teste que não prova.** Sem `skip`, sem asserção trivial, sem
    trocar o esperado pelo obtido. Um teste que falha porque o código descumpre
    o cenário fica falhando: é o achado que volta para quem implementou.
-4. **Não altere código de produção.** Só arquivos de teste. Se o cenário não
+4. **Não altere código de produção.** Só arquivos de teste e o apoio novo
+   deles (fixture, fake), em arquivo seu. Se o cenário não
    se testa como está escrito (ambíguo, sem ENTÃO verificável), grave a
    pergunta no arquivo de decisões do turno.
 5. **Mocks handcraft**, sem framework de mock — `.claude/gofi/roles/gofi-eng/reference/rules-core.md`.
@@ -38,7 +39,7 @@ Próprias do `gofi-test`:
 
 ## Workflow
 
-1. Os cenários dos deltas (`deltas/` da pasta da mudança (o turno diz qual; `gofi change list` mostra)) — e, num retorno, os
+1. Os cenários dos deltas, que o turno traz — e, num retorno, os
    achados do turno sobre os testes.
 2. As assinaturas que os cenários exercitam, pelo grafo.
 3. Escreva os testes, na convenção da linguagem (`.claude/sdk/<lang>/knowledge/`
