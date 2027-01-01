@@ -22,6 +22,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/joaoprofile/gofi/cli/internal/docs"
 	"github.com/joaoprofile/gofi/cli/internal/graph/model"
@@ -72,7 +73,9 @@ type Query struct {
 }
 
 type unit struct {
-	hit   Hit
+	hit Hit
+	// text is what the unit is ranked by, until rank turns it into terms.
+	text  [nFields]string
 	terms unitTerms
 	// doc indexes the document-level terms of the file a section belongs to,
 	// or -1 for a code symbol.
@@ -89,11 +92,15 @@ type Engine struct {
 	docGraph *docs.Graph
 	ws       *workspace.Workspace
 	units    []unit
-	ranker   *ranker
-	// docTerms are one per document: what the whole file is about — its title,
+	// ranked guards the terms and the rankers, which the first Find builds:
+	// they are most of the cost of an open, and only a search reads them.
+	ranked sync.Once
+	ranker *ranker
+	// docTexts are one per document: what the whole file is about — its title,
 	// its file name, its facets and every heading. A section's score adds a
 	// share of its document's, so a note whose subject is the question outranks
 	// a long section elsewhere that merely repeats its words.
+	docTexts  [][nFields]string
 	docTerms  []unitTerms
 	docRanker *ranker
 	synonyms  map[string][][]string
@@ -116,13 +123,25 @@ func Open(root, language string) (*Engine, error) {
 		return nil, err
 	}
 	e.loadCode(language)
+	return e, nil
+}
+
+// rank turns the texts into terms and weighs them, once per engine. The texts
+// are released: the terms are all a search reads.
+func (e *Engine) rank() {
 	terms := make([]unitTerms, len(e.units))
 	for i := range e.units {
-		terms[i] = e.units[i].terms
+		u := &e.units[i]
+		u.terms, u.text = newUnitTerms(u.text), [nFields]string{}
+		terms[i] = u.terms
 	}
 	e.ranker = newRanker(terms)
+	e.docTerms = make([]unitTerms, len(e.docTexts))
+	for i, t := range e.docTexts {
+		e.docTerms[i] = newUnitTerms(t)
+	}
+	e.docTexts = nil
 	e.docRanker = newRanker(e.docTerms)
-	return e, nil
 }
 
 // correction is one team learning over one gofi rule.
@@ -170,13 +189,13 @@ func (e *Engine) loadDocs() error {
 		e.wholeDoc[d.Path] = Hit{Kind: KindDocument, Area: area, Path: d.Path, Title: d.Title, Context: d.Context,
 			Start: bodyStart, End: max(len(lines), bodyStart)}
 		intro := sliceLines(lines, bodyStart, first-1)
-		docIdx := len(e.docTerms)
-		e.docTerms = append(e.docTerms, newUnitTerms([nFields]string{
+		docIdx := len(e.docTexts)
+		e.docTexts = append(e.docTexts, [nFields]string{
 			fTitle: d.Title + " " + strings.TrimSuffix(path.Base(d.Path), ".md"),
 			fHead:  d.Context + " " + d.Facets,
 			fBody:  strings.Join(headings, " ") + "\n" + preamble(intro, len(d.Sections)),
 			fPath:  pathText,
-		}))
+		})
 
 		// The title line alone is no content: it would compete with the
 		// document's own sections and win on the title weight, pointing the
@@ -194,7 +213,7 @@ func (e *Engine) loadDocs() error {
 				group: d.Path, doc: docIdx,
 				hit: Hit{Kind: KindDocument, Area: area, Path: d.Path, Title: d.Title, Context: d.Context,
 					Start: bodyStart, End: max(first-1, bodyStart)},
-				terms: newUnitTerms([nFields]string{fTitle: introTitle, fHead: head, fBody: intro, fPath: pathText}),
+				text: [nFields]string{fTitle: introTitle, fHead: head, fBody: intro, fPath: pathText},
 			})
 		}
 		for _, s := range d.Sections {
@@ -202,7 +221,7 @@ func (e *Engine) loadDocs() error {
 				group: d.Path, doc: docIdx,
 				hit: Hit{Kind: KindSection, Area: area, Path: d.Path, Title: s.Heading, Context: d.Context,
 					Start: s.Start, End: s.End},
-				terms: newUnitTerms([nFields]string{fTitle: s.Heading, fHead: head, fBody: sliceLines(lines, s.Start+1, s.End), fPath: pathText}),
+				text: [nFields]string{fTitle: s.Heading, fHead: head, fBody: sliceLines(lines, s.Start+1, s.End), fPath: pathText},
 			})
 		}
 	}
@@ -275,12 +294,12 @@ func (e *Engine) loadCode(language string) {
 				group: "sym:" + n.ID, doc: -1,
 				hit: Hit{Kind: KindSymbol, Area: AreaCode, Path: file, Title: short, Detail: detail, Context: ctx,
 					Start: n.Line, End: n.Line + max(n.Lines-1, 0)},
-				terms: newUnitTerms([nFields]string{
+				text: [nFields]string{
 					fTitle: n.Name,
 					fHead:  short + " " + n.Owner + " " + n.Context,
 					fBody:  n.Doc + " " + n.Sig,
 					fPath:  strings.ReplaceAll(file, "/", " "),
-				}),
+				},
 			})
 		}
 	}
@@ -327,6 +346,7 @@ func (e *Engine) Find(q Query) []Hit {
 	if len(terms) == 0 {
 		return nil
 	}
+	e.ranked.Do(e.rank)
 	allowed := map[string]bool{}
 	for _, a := range q.Areas {
 		allowed[a] = true

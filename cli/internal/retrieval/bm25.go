@@ -69,22 +69,30 @@ type unitTerms struct {
 	len [nFields]int
 }
 
+// newUnitTerms counts the stems, the surface forms and the pairs of each field.
+// It splits a text into words once and derives the three from them: splitting
+// is what opening an index costs. The counts are those of tokens, surfaces and
+// pairs, which read a question the same way.
 func newUnitTerms(texts [nFields]string) unitTerms {
 	var u unitTerms
 	for f := field(0); f < nFields; f++ {
-		u.tf[f] = map[string]int{}
-		for _, t := range tokens(texts[f]) {
-			u.tf[f][t]++
-			u.len[f]++
+		ws := words(texts[f])
+		tf := make(map[string]int, 2*len(ws))
+		prev := ""
+		for i, w := range ws {
+			t := stem(w)
+			tf[t]++
+			// Surface forms and pairs ride along without lengthening the unit:
+			// they are a second view of the same words, not more words.
+			if s, ok := surface(w, t); ok {
+				tf[s]++
+			}
+			if i > 0 {
+				tf[pair(prev, t)]++
+			}
+			prev = t
 		}
-		// Surface forms ride along without lengthening the unit: they are a
-		// second view of the same words, not more words.
-		for _, t := range surfaces(texts[f]) {
-			u.tf[f][t]++
-		}
-		for _, t := range pairs(texts[f]) {
-			u.tf[f][t]++
-		}
+		u.tf[f], u.len[f] = tf, len(ws)
 	}
 	return u
 }

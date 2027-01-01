@@ -3,6 +3,7 @@ package docs
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/joaoprofile/gofi/cli/internal/layout"
 	"golang.org/x/text/runes"
@@ -28,12 +29,24 @@ pela`) {
 // normalize lowercases and strips accents, so "precificação" and
 // "precificacao" are the same token.
 func normalize(s string) string {
+	if isASCII(s) {
+		return strings.ToLower(s) // no accent to strip
+	}
 	t := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
 	out, _, err := transform.String(t, strings.ToLower(s))
 	if err != nil {
 		return strings.ToLower(s)
 	}
 	return out
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 // stem removes plurals only.

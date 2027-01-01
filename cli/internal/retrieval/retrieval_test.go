@@ -4,7 +4,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/joaoprofile/gofi/cli/internal/docs"
@@ -310,4 +312,49 @@ func TestTiesGoToTheMostAuthoritativeArea(t *testing.T) {
 			t.Errorf("%s should outrank %s", pair[0], pair[1])
 		}
 	}
+}
+
+// A unit and a question must be split into the same terms, or a search stops
+// matching: the unit counts them in one pass, the question through tokens,
+// surfaces and pairs.
+func TestAUnitCountsTheTermsAQuestionIsReadBy(t *testing.T) {
+	text := "Pedidos cancelados não podem ser faturados: BillOrder recusa o pedido cancelado, e o pedido cancelado fica."
+	want := map[string]int{}
+	stems := tokens(text)
+	for _, terms := range [][]string{stems, surfaces(text), pairs(text)} {
+		for _, term := range terms {
+			want[term]++
+		}
+	}
+	got := newUnitTerms([nFields]string{fBody: text})
+	if !reflect.DeepEqual(got.tf[fBody], want) {
+		t.Fatalf("terms = %v\nwant    %v", got.tf[fBody], want)
+	}
+	if got.len[fBody] != len(stems) {
+		t.Fatalf("length = %d, want the %d stems alone", got.len[fBody], len(stems))
+	}
+}
+
+// Showing and walking read no terms, so they must not pay for them; the first
+// search builds them once, whoever asks first.
+func TestOnlyASearchBuildsTheTerms(t *testing.T) {
+	e := open(t, fixture(t, true))
+	if _, err := e.Show("specs/order/sdd-order.md", 0); err != nil {
+		t.Fatal(err)
+	}
+	if e.ranker != nil || e.docTerms != nil {
+		t.Fatal("showing a document built the search terms")
+	}
+	want := open(t, e.root).Find(Query{Text: "pedido cancelado", Limit: 5})
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if got := e.Find(Query{Text: "pedido cancelado", Limit: 5}); len(got) == 0 || !reflect.DeepEqual(got, want) {
+				t.Errorf("hits = %v, want %v", got, want)
+			}
+		}()
+	}
+	wg.Wait()
 }

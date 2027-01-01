@@ -28,11 +28,17 @@ func tokens(text string) []string {
 func surfaces(text string) []string {
 	var out []string
 	for _, f := range words(text) {
-		if s := docs.Stem(f); s != stem(f) {
-			out = append(out, "="+s)
+		if s, ok := surface(f, stem(f)); ok {
+			out = append(out, s)
 		}
 	}
 	return out
+}
+
+// surface is the surface term of a word, when its stem changed it.
+func surface(word, stemmed string) (string, bool) {
+	s := docs.Stem(word)
+	return "=" + s, s != stemmed
 }
 
 // words splits text into the normalized words worth ranking by.
@@ -113,7 +119,10 @@ func pairs(text string) []string {
 	ts := tokens(text)
 	out := make([]string, 0, len(ts))
 	for i := 1; i < len(ts); i++ {
-		out = append(out, "~"+ts[i-1]+" "+ts[i])
+		out = append(out, pair(ts[i-1], ts[i]))
 	}
 	return out
 }
+
+// pair is the term of two adjacent stems.
+func pair(a, b string) string { return "~" + a + " " + b }
