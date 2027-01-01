@@ -7,7 +7,7 @@ o que é do produto vive em `specs/` e `.claude/memory/`.
 1. **A lib `gofi-ui` é dependência npm — nunca a recrie.** Importe componentes e
    tipos dela: `import { Button, Card, type ButtonProps } from 'gofi-ui'`. Os docs
    do DS são a especificação do que ela expõe.
-2. **Setup uma vez na raiz:** `import 'gofi-ui/styles'` + envolver a app em
+2. **Setup uma vez na raiz:** `import 'gofi-ui/styles.css'` + envolver a app em
    `<ThemeProvider>` (define `data-theme` e injeta as **cores do projeto** — do
    bloco `ui.brand` do `.gofi.yaml` — como vars `--brand`/`--action`/etc.; a lib
    aceita cores arbitrárias). Nenhum componente gerencia tema/marca localmente.

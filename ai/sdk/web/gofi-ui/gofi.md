@@ -11,7 +11,7 @@ oficial vivem em `specs/` e `.claude/memory/` — **nunca** aqui.
 
 > **Lib de design system:** estes componentes são materializados pela biblioteca
 > pública **`gofi-ui`** (React + Tailwind v4 + `class-variance-authority` — fonte em
-> `src/`, publicada no npm/GitHub). Ao gerar código: `import 'gofi-ui/styles'` uma
+> `src/`, publicada no npm/GitHub). Ao gerar código: `import 'gofi-ui/styles.css'` uma
 > vez, envolva a app no `<ThemeProvider>` e importe os componentes —
 > `import { Button, Card } from 'gofi-ui'`. Estes docs são a especificação
 > domínio-neutra que a `gofi-ui` implementa.

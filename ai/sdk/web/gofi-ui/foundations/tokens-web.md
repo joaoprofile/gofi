@@ -13,7 +13,7 @@ escreve `className`, **não** `style` inline.
 ## Setup (uma vez no app)
 
 ```ts
-import 'gofi-ui/styles';            // CSS pré-compilado — não precisa configurar Tailwind
+import 'gofi-ui/styles.css';            // CSS pré-compilado — não precisa configurar Tailwind
 import { ThemeProvider } from 'gofi-ui';
 ```
 

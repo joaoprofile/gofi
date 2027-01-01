@@ -6,7 +6,7 @@ A lib `gofi-ui` vem de `node_modules` — **não** há pasta de DS no projeto.
 ```
 {ui.path}/src/
 ├── app/
-│   ├── main.tsx            # entrypoint: import 'gofi-ui/styles' + render <Providers/>
+│   ├── main.tsx            # entrypoint: import 'gofi-ui/styles.css' + render <Providers/>
 │   ├── providers.tsx       # <ThemeProvider><QueryClientProvider> … </>
 │   └── router.tsx          # rotas (lazy quando >100kb ou fora do caminho crítico)
 ├── pages/

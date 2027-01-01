@@ -2,7 +2,7 @@
 
 ## `app/providers.tsx`
 ```tsx
-import 'gofi-ui/styles';
+import 'gofi-ui/styles.css';
 import { ThemeProvider } from 'gofi-ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
