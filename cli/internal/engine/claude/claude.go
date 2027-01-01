@@ -73,6 +73,8 @@ type Options struct {
 	// empty leaves it to the engine. A write kept 5 minutes costs 1.25 times
 	// the input price, one kept an hour twice.
 	CacheTTL string
+	// Env is added to the engine's environment, over the process's own.
+	Env []string
 	// Tools, when not nil, are the engine's own tools the session has at all,
 	// passed as --tools. AllowedTools only spares a prompt: a tool left out
 	// here is not even described to the model, which is what a turn pays for.
@@ -396,9 +398,9 @@ func (s *Session) args() []string {
 	return append(append(append(a, "--disallowed-tools"), interactiveTools...), s.opts.DisallowedTools...)
 }
 
-// maxShared bounds the system prompt a session is started with: it goes as
+// MaxShared bounds the system prompt a session is started with: it goes as
 // one argument, and the system refuses one past 128 KiB.
-const maxShared = 100_000
+const MaxShared = 100_000
 
 // Share appends to the system prompt what every session of a run opens with.
 // Sessions share a cache up to the system prompt and no further: the same
@@ -411,7 +413,7 @@ func (s *Session) Share(text string) bool {
 	if base == "" {
 		base = systemPrompt
 	}
-	if s.proc != nil || s.closed || len(base)+len(text) > maxShared {
+	if s.proc != nil || s.closed || len(base)+len(text) > MaxShared {
 		return false
 	}
 	s.opts.SystemPrompt = base + "\n\n" + strings.TrimSpace(text)
@@ -420,10 +422,14 @@ func (s *Session) Share(text string) bool {
 
 // env is the engine's environment; nil, the process's own.
 func (s *Session) env() []string {
-	if s.opts.CacheTTL == "" {
+	env := s.opts.Env
+	if s.opts.CacheTTL != "" {
+		env = append([]string{"CLAUDE_CODE_PROMPT_CACHE_TTL=" + s.opts.CacheTTL}, env...)
+	}
+	if len(env) == 0 {
 		return nil
 	}
-	return append(os.Environ(), "CLAUDE_CODE_PROMPT_CACHE_TTL="+s.opts.CacheTTL)
+	return append(os.Environ(), env...)
 }
 
 // start spawns the engine. Called with s.mu held.

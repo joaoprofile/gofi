@@ -17,9 +17,10 @@ const DefaultExecutable = "copilot"
 
 // Options configures a session.
 type Options struct {
-	Executable string // DefaultExecutable when empty
-	Dir        string // the project root the engine runs in
-	Model      string // passed as --model when set
+	Executable string   // DefaultExecutable when empty
+	Dir        string   // the project root the engine runs in
+	Model      string   // passed as --model when set
+	Env        []string // added to the process's environment
 	// Deny are the tools refused, as --deny-tool patterns (shell, write,
 	// Server(tool)): a deny wins over --allow-all-tools.
 	Deny []string
@@ -30,7 +31,7 @@ func New(o Options) *oneshot.Session {
 	if o.Executable == "" {
 		o.Executable = DefaultExecutable
 	}
-	return &oneshot.Session{Executable: o.Executable, Dir: o.Dir, Dialect: dialect{o}}
+	return &oneshot.Session{Executable: o.Executable, Dir: o.Dir, Dialect: dialect{o}, Env: o.Env}
 }
 
 type dialect struct{ o Options }

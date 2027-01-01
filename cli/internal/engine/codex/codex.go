@@ -17,9 +17,10 @@ const DefaultExecutable = "codex"
 
 // Options configures a session.
 type Options struct {
-	Executable string // DefaultExecutable when empty
-	Dir        string // the project root the engine runs in
-	Model      string // passed as --model when set
+	Executable string   // DefaultExecutable when empty
+	Dir        string   // the project root the engine runs in
+	Model      string   // passed as --model when set
+	Env        []string // added to the process's environment
 	// Sandbox is the policy for the commands the model runs; workspace-write
 	// when empty — edits in the project, nothing outside it.
 	Sandbox string
@@ -35,7 +36,7 @@ func New(o Options) *oneshot.Session {
 	if o.Sandbox == "" {
 		o.Sandbox = "workspace-write"
 	}
-	return &oneshot.Session{Executable: o.Executable, Dir: o.Dir, Dialect: dialect{o}}
+	return &oneshot.Session{Executable: o.Executable, Dir: o.Dir, Dialect: dialect{o}, Env: o.Env}
 }
 
 type dialect struct{ o Options }

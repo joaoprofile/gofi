@@ -390,7 +390,7 @@ func TestSharedWordsGoToTheSystemPrompt(t *testing.T) {
 	if i := slices.Index(a, "--append-system-prompt"); i < 0 || a[i+1] != "turn of the loop\n\nthe change" {
 		t.Errorf("args = %v", a)
 	}
-	if (&Session{}).Share(strings.Repeat("x", maxShared)) {
+	if (&Session{}).Share(strings.Repeat("x", MaxShared)) {
 		t.Error("a text past the argument's limit must be refused")
 	}
 }

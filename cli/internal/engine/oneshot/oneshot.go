@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -46,6 +47,8 @@ type Decoder interface {
 type Session struct {
 	Executable, Dir string
 	Dialect         Dialect
+	// Env is added to the process's environment.
+	Env []string
 
 	mu        sync.Mutex
 	resume    string
@@ -67,6 +70,9 @@ func (s *Session) Send(ctx context.Context, t engine.Turn) (<-chan engine.Event,
 	}
 	cmd := exec.Command(s.Executable, s.Dialect.Args(t.Prompt, s.resume)...)
 	cmd.Dir = s.Dir
+	if len(s.Env) > 0 {
+		cmd.Env = append(os.Environ(), s.Env...)
+	}
 	ownGroup(cmd)
 	stderr := &tail{max: 8 * 1024}
 	cmd.Stderr = stderr
