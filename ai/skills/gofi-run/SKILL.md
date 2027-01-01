@@ -12,8 +12,8 @@ decidir a emenda, aceitar a lição. Diga sempre qual delas está pedindo e o
 comando que a responde.
 
 ```
-pedido → /gofi-spec escreve a mudança → gofi review (check + revisão)
-      → a pessoa aprova (gofi change approve) → gofi run <mudança> --detach
+pedido → /gofi-spec escreve a mudança → gofi run <mudança> --detach
+      (check + revisão; a pessoa aprova; o mesmo comando entrega)
       → a pessoa acompanha no painel → responde portões → gofi report → entregue
 ```
 
@@ -23,8 +23,8 @@ pedido → /gofi-spec escreve a mudança → gofi review (check + revisão)
 
 Próprias do `/gofi-run`:
 
-1. **Você nunca aprova pela pessoa.** Mostre o que o `gofi spec check` e a
-   revisão dizem e pergunte. Quando ela disser que aprova, use a ferramenta
+1. **Você nunca aprova pela pessoa.** Mostre o que o check e a revisão dizem e
+   pergunte. Quando ela disser que aprova, use a ferramenta
    `approve` do gofi com o id da mudança — o host pede a confirmação dela; sem
    o "aprovo" dela, nunca. Sem selo, o loop não roda — e é assim que deve ser.
 2. **Você não faz o trabalho do loop.** Não edite código, testes, spec viva nem
@@ -46,37 +46,39 @@ Próprias do `/gofi-run`:
    `gofi change list`. Um pedido em texto, sem mudança que o cubra: siga o
    `/gofi-spec` (o `/gofi-pd` antes, quando o contexto não tem PRD) para
    escrevê-la com a pessoa — a mudança é dela, as decisões também.
-2. **Contrato pronto.** `gofi review <mudança>` faz o `gofi spec check` e a
-   revisão da mudança (ambiguidade, contradição, cenário não testável,
-   lacuna). Rode em primeiro plano — nunca em segundo: a revisão leva
-   minutos, diz o que está fazendo enquanto lê e é cortada pelo
-   `loop.turn_timeout`; em segundo plano a pessoa não vê nada. Mostre os achados: a pessoa corrige a mudança e você roda de novo,
-   ou ela decide que o achado não procede. Sem achado que bloqueie e sem selo,
-   pergunte se ela aprova e, com o sim dela, use a ferramenta `approve` do
-   gofi (o host pede a confirmação dela). Sem a ferramenta, ela mesma roda
-   `gofi change approve <mudança>` no terminal dela — o comando recusa quando
-   quem o roda é um agente.
-3. **Antes de rodar.** `gofi run <mudança> --explain`: diga quem vai
-   implementar e auditar e por quê; `gofi impact <símbolo|arquivo>` diz o que
-   depende do que a mudança vai tocar. Em segundo plano a mudança roda numa
-   worktree própria e precisa estar commitada — se não estiver, diga isso.
-4. **Rodar.** `gofi run <mudança> --detach` e guarde o id da execução. Várias
-   mudanças aprovadas: `gofi run --all [--parallel N]` as entrega na ordem do
-   `depende_de`, dentro de `loop.run_budget_usd`; um lote interrompido ou com
-   mudança não aceita continua com `gofi run --all --resume <lote>`. Um
+2. **Rodar.** `gofi run <mudança> --detach`, e **nada antes**: o comando faz o
+   check e a revisão do que ainda não está aprovado, commita a mudança aprovada
+   e inicia a execução numa worktree própria. Rode-o em primeiro plano, com
+   o maior timeout do seu ambiente: a revisão leva minutos e diz o que está lendo; em segundo plano a pessoa não
+   vê nada. Ele termina num destes pontos:
+   - **Erro do check ou achado que bloqueia:** mostre à pessoa. Ela corrige a
+     mudança e você roda o mesmo comando, ou ela decide que o achado não
+     procede e aprova assim mesmo.
+   - **Falta a aprovação:** mostre os achados e pergunte. Com o sim dela, use a
+     ferramenta `approve` do gofi (o host pede a confirmação dela) e rode o
+     mesmo comando: a revisão não se repete. Sem a ferramenta, ela roda `gofi
+     change approve <mudança>` no terminal dela — o comando recusa um agente.
+   - **Iniciou:** guarde o id da execução.
+
+   Se a pessoa quiser saber antes: `gofi run <mudança> --explain` diz quem
+   implementa e audita e por quê; `gofi impact <símbolo|arquivo>`, o que
+   depende do que a mudança toca.
+3. **Várias mudanças aprovadas.** `gofi run --all [--parallel N]` as entrega na
+   ordem do `depende_de`, dentro de `loop.run_budget_usd`; um lote interrompido
+   ou com mudança não aceita continua com `gofi run --all --resume <lote>`. Um
    contexto inteiro: `gofi run --context <contexto>`. `--all` e `--context` não
    têm `--detach`: inicie-os como processo em segundo plano do seu ambiente,
    nunca em primeiro plano.
-5. **Passar o acompanhamento.** Diga à pessoa o que iniciou e onde acompanhar —
+4. **Passar o acompanhamento.** Diga à pessoa o que iniciou e onde acompanhar —
    o painel gofi ao lado da conversa (abre sozinho) ou `gofi watch` no terminal, que só leem o
    disco e não gastam token — e **encerre o turno**. Não fique seguindo com
    `gofi logs -f` nem repetindo `gofi ps`. Avise que, quando a execução parar
    numa pergunta ou terminar, é só chamar você.
-6. **Quando a pessoa chamar.** `gofi ps` diz onde a execução está. Estado
+5. **Quando a pessoa chamar.** `gofi ps` diz onde a execução está. Estado
    `bloqueada`: `gofi answer <run>` mostra as perguntas sem
    terminal — leve-as à pessoa e grave a resposta com
    `gofi answer <run> --set id=valor`.
-7. **Fim.** Terminada a execução, quando a pessoa chamar, diga o resultado (`accepted`, `impasse`, `exhausted`), a
+6. **Fim.** Terminada a execução, quando a pessoa chamar, diga o resultado (`accepted`, `impasse`, `exhausted`), a
    integração (`integrada`, `conflito`, `aguardando`) e o custo; o
    `gofi report <run>` tem o rastreio de cada requisito, o que mudou e a
    auditoria — é o que a pessoa revisa. Impasse e
