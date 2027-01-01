@@ -211,6 +211,10 @@ type Loop struct {
 	// layer in one turn; layers, gofi-plan splits it and a role per layer
 	// implements its part — more turns, each narrower.
 	Plan string `yaml:"plan,omitempty"`
+	// Implement is how a change of a backend and a screen is written:
+	// parallel (the default — both at once, each in a tree of its own, when
+	// the design says what the screen consumes) or serial.
+	Implement string `yaml:"implement,omitempty"`
 	// TurnBudgetUSD bounds what one agent turn may spend; 0, only what is
 	// left of budget_usd. The engine stops the turn there.
 	TurnBudgetUSD float64 `yaml:"turn_budget_usd,omitempty"`

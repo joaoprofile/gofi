@@ -135,6 +135,13 @@ func (c *GofiConfig) Validate() error {
 	if err := c.Test.Validate(); err != nil {
 		return err
 	}
+	var surfaces []string
+	for _, s := range c.UISurfaces() {
+		surfaces = append(surfaces, s.Name)
+	}
+	if err := c.Loop.validate(surfaces); err != nil {
+		return err
+	}
 	if err := c.Sonar.validate(); err != nil {
 		return err
 	}
