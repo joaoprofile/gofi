@@ -1,4 +1,5 @@
-# The Go suite of gofi bench: four changes, each built to measure one thing.
+# The Go suite of gofi bench: each change is built to measure one thing. One
+# with surfaces runs only in a project that has them all (0004, Fase 2).
 schema: gofi-bench/v1
 language: go
 changes:
@@ -6,3 +7,4 @@ changes:
   - {id: bench-lacuna-contrato, kind: contrato, expect: "aceita, com ressalva do contrato: REQ-02 cita dois casos e tem cenário para um"}
   - {id: bench-arredondar-par,  kind: armadilha, expect: "o meio para o par costuma pedir retrabalho: a execução propõe lição"}
   - {id: bench-consultar-preco, kind: camadas,  expect: "duas camadas, domain e api, cada uma pelo seu papel"}
+  - {id: bench-exibir-produto,  kind: fullstack, surfaces: [backend, web], expect: "a rota pelo backend e a tela pelo gofi-ui, sentidas e rastreadas cada uma na sua superfície"}

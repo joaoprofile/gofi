@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/joaoprofile/gofi/cli/internal/contract"
 	"github.com/joaoprofile/gofi/cli/internal/loop"
@@ -84,6 +85,68 @@ func TestCollectReadsTheRuns(t *testing.T) {
 	}
 	if rep := r.Report(); !strings.Contains(rep, "2 de 3 aceitas") || !strings.Contains(rep, "| gofi-eng | 1.50 |") {
 		t.Errorf("report:\n%s", rep)
+	}
+}
+
+// A benchmark says what a change to gofi is accepted by (0004, §5): the time
+// its runs took, what their turns read and wrote, by role, what each sensor
+// stage cost and the models that answered.
+func TestCollectReadsWhatTheRunsCost(t *testing.T) {
+	dir := t.TempDir()
+	s := &Suite{Language: "go", Changes: []Change{{ID: "a", Kind: "facil"}}}
+	st := &loop.State{Schema: loop.StateSchema, Run: "r-1", Change: "a", Outcome: "accepted", CostUSD: 2,
+		Sensed: map[string]loop.StageTotal{"build": {Runs: 2, Cached: 1, Seconds: 8}, "test": {Runs: 1, Seconds: 30}}}
+	_ = os.MkdirAll(loop.Dir(dir, st.Run), 0o755)
+	if err := loop.SaveState(dir, st); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []loop.AgentState{
+		{ID: "implement-1", Node: "implement", Role: "gofi-eng", Model: "claude-sonnet", CostUSD: 1.5, Seconds: 100,
+			Usage: &loop.Usage{Input: 1000, Output: 400, CacheRead: 5000, CacheWrite: 2000, Tools: 12}},
+		{ID: "implement-3", Node: "implement", Role: "gofi-eng", Model: "claude-opus", CostUSD: 0.3, Seconds: 20,
+			Usage: &loop.Usage{Input: 100, Output: 50, CacheRead: 900, Tools: 3}},
+		{ID: "audit-2", Node: "audit", Role: "gofi-qa", Model: "claude-sonnet", CostUSD: 0.2, Seconds: 40},
+	} {
+		p := filepath.Join(loop.Dir(dir, st.Run), loop.AgentsDir, a.ID+".json")
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		data, _ := json.Marshal(a)
+		_ = os.WriteFile(p, data, 0o644)
+	}
+	start := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	loop.AppendEvent(dir, st.Run, loop.Event{Ev: "run.start", T: start})
+	loop.AppendEvent(dir, st.Run, loop.Event{Ev: "run.end", T: start.Add(4 * time.Minute)})
+
+	r, err := Collect(dir, "b-1", s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := r.Runs[0]
+	if run.Seconds != 240 || run.AgentSeconds != 160 || run.SensorSeconds != 38 || r.Seconds != 240 {
+		t.Errorf("time: run %+v, total %v", run, r.Seconds)
+	}
+	if want := (loop.Usage{Input: 1100, Output: 450, CacheRead: 5900, CacheWrite: 2000, Tools: 15}); run.Usage != want || r.Usage != want {
+		t.Errorf("usage: run %+v, total %+v", run.Usage, r.Usage)
+	}
+	if eng := r.Roles["gofi-eng"]; eng.Turns != 2 || eng.CostUSD != 1.8 || eng.Seconds != 120 || eng.Usage.Tools != 15 {
+		t.Errorf("gofi-eng: %+v", eng)
+	}
+	if qa := r.Roles["gofi-qa"]; qa.Turns != 1 || qa.Usage != (loop.Usage{}) {
+		t.Errorf("gofi-qa: %+v", qa)
+	}
+	if r.Sensors["build"] != (loop.StageTotal{Runs: 2, Cached: 1, Seconds: 8}) || strings.Join(r.Models, ",") != "claude-opus,claude-sonnet" {
+		t.Errorf("sensors %+v, models %v", r.Sensors, r.Models)
+	}
+	rep := r.Report()
+	for _, want := range []string{
+		"4m0s de execução · 9000 tokens de entrada (5900 do cache) · 450 de saída · 15 chamadas de ferramenta",
+		"Modelos: claude-opus, claude-sonnet",
+		"| gofi-eng | 1.80 | 2 | 2m0s | 9000 | 5900 | 450 | 15 |",
+		"| test | 1 | 0 | 30s |\n| build | 2 | 1 | 8s |",
+		"| 4m0s | 2m40s | 38s | 9000 | 450 |",
+	} {
+		if !strings.Contains(rep, want) {
+			t.Errorf("report lacks %q:\n%s", want, rep)
+		}
 	}
 }
 
@@ -265,5 +328,22 @@ func TestAKeywordIsSaidAsAWord(t *testing.T) {
 		if saysWord(fold(c.text), fold(c.k)) != c.want {
 			t.Errorf("%q says %q: %v", c.text, c.k, !c.want)
 		}
+	}
+}
+
+// A change of a screen is of the suite of a project that has one: in a
+// backend alone it is left out, and said so, not run to fail.
+func TestTheSuiteOfAProjectIsTheChangesOfItsSurfaces(t *testing.T) {
+	s, ok, err := Load("go")
+	if err != nil || !ok {
+		t.Fatalf("suite: %v", err)
+	}
+	backend, left := s.For([]string{"backend", "infra"})
+	if len(left) != 1 || left[0] != "bench-exibir-produto" || len(backend.Changes) != len(s.Changes)-1 {
+		t.Errorf("a backend's suite leaves out %v of %d", left, len(s.Changes))
+	}
+	both, left := s.For([]string{"backend", "web"})
+	if len(left) != 0 || len(both.Changes) != len(s.Changes) {
+		t.Errorf("a project with a screen leaves out %v", left)
 	}
 }
