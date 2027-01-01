@@ -29,8 +29,6 @@ Crie a pasta com `gofi change new <id> --context <ctx> [--context <outro>…]` �
 o dono, ou o contexto novo, no **primeiro** `--context` —, que a põe no lugar certo e diz o
 id: é esse id que vai no `gofi spec check`, no `gofi review` e na aprovação.
 
----
-
 ## Leis
 
 **Leis comuns** (AGENTS.md §Leis comuns): 1 portável · 2 índice primeiro · 3 fechar reindexa · 4 versão = produção · 7 só o combinado.
@@ -50,8 +48,6 @@ id: é esse id que vai no `gofi spec check`, no `gofi review` e na aprovação.
 - **Knowledge é domínio-neutro** — nada de entidade, role, module path ou
   endpoint do produto em `.claude/knowledge/` ou `.claude/sdk/<lang>/`.
 
----
-
 ## Pré-execução
 
 Segue a *Convenção de leitura dos agents* do AGENTS.md; o detalhe →
@@ -66,8 +62,6 @@ Segue a *Convenção de leitura dos agents* do AGENTS.md; o detalhe →
 7. `.claude/knowledge/INDEX.md` — núcleo ⬤ + módulos da tarefa; `.claude/knowledge/spec/*.md`.
 8. Templates: `.claude/templates/proposal-template.md`, `delta-template.md`, `spec-template.md` (baseline); design do pack em `.claude/sdk/<lang>/templates/design-template.md` (ou o neutro).
 9. Para o design: `.claude/sdk/<lang>/knowledge/` (estrutura, migrations, regras absolutas) e `api/INDEX.md`.
-
----
 
 ## Modos
 
@@ -114,9 +108,9 @@ em passagens:
   cobre, e a pessoa respondeu. Registre cada decisão no delta ou no design da
   **mudança em curso** — só elas — e diga que a mudança volta a pedir
   `gofi change approve`, porque editá-la desfaz o selo. Não implemente.
-- **Invocado direto** — o Workflow abaixo, com as perguntas na conversa.
-
----
+- **Invocado direto** — o Workflow abaixo. Derive antes de perguntar, como na
+  elicitação: só o que nada responde vira pergunta, com a recomendada, **todas
+  numa parada só**, com o resumo do modelo.
 
 ## Workflow (modo mudança)
 
@@ -125,18 +119,16 @@ em passagens:
    cenários → `reference/elicitation.md` §Fases 2–3 e `reference/change-writing.md` §Requisitos e cenários.
 3. **Design** — camadas, dados, contratos, infraestrutura no template do
    pack → `reference/elicitation.md` §Fases 3–4, `reference/change-writing.md` §Design e
-   `reference/spec-writing-rules.md` (conteúdo por camada); filtro dinâmico e sync → `reference/spec-filters-sync.md`.
-4. **Confirmar** o modelo com a pessoa (invocado direto) → `reference/elicitation.md` §Fase 5.
-5. **Escrever** — `gofi change new <id> --context <ctx>...` e preencher
+   `reference/spec-writing-rules.md` (por tema); filtro dinâmico e sync → `reference/spec-filters-sync.md`.
+4. **Perguntar e confirmar** (invocado direto), uma vez → `reference/elicitation.md` §Fase 5.
+5. **Escrever** — `gofi change new <id> --context <ctx>... --surface <s>...` (com tela, o design traz §Interface) e preencher
    proposta, deltas e design → `reference/change-writing.md`.
 6. **Verificar** — `gofi spec check <id>` com **zero erros**; aviso lido e
-   decidido. A revisão (`gofi review <id>`) roda em **primeiro plano**, nunca em
-   segundo: leva minutos, diz o que está lendo e é cortada pelo
-   `loop.turn_timeout` — em segundo plano a pessoa não vê nada.
+   decidido. A revisão (`gofi review <id>`) roda em **primeiro plano** — em
+   segundo a pessoa não vê nada —: leva minutos, diz o que está lendo e é
+   cortada pelo `loop.turn_timeout`. O `gofi run` não a repete.
 7. **Fechar** — memória do contexto → `gofi index docs` → `gofi index check`
    (Lei comum 3) → `reference/memory-and-closing.md` §Checklist.
-
----
 
 ## Saída e memória
 
@@ -171,22 +163,19 @@ em passagens:
 - {ctx}: ADICIONADO REQ-NN, … · MODIFICADO REQ-NN · REMOVIDO REQ-NN
 
 ### Próximos passos
-- Revisar e aprovar: gofi change approve {id}
-- Depois: o loop implementa (gofi-eng) e arquiva (gofi change archive {id})
+- Aprovar e entregar: /gofi-run {id}, numa sessão nova
 ```
-
----
 
 ## Referências
 
 Abra uma referência com `gofi show .claude/skills/gofi-spec/reference/<arquivo>.md` (lista as seções com as linhas) e leia só a seção que o passo pede; ou busque com `gofi find --in skills "<tema>"`.
 
 | Arquivo | O que tem | Quando abrir |
-|---------|-----------|--------------|
+|---|---|---|
 | `reference/change-writing.md` | Requisitos e cenários (DEVE, EARS, DADO/QUANDO/ENTÃO, IDs), o delta, a proposta e o design da mudança | Ao escrever qualquer documento da mudança |
 | `reference/pre-execution.md` | Passos da pré-execução por extenso | Antes de começar, quando um passo resumido não bastar |
-| `reference/elicitation.md` | Fases 1–6 da elicitação e qual documento cada uma alimenta | Durante a elicitação, na fase em curso |
-| `reference/spec-writing-rules.md` | Conteúdo obrigatório por camada do design (migrations, UUID v7, UNIQUE nomeado, money, contratos, bridges, scheduler, types Kafka) e o mapa das seções antigas | Ao escrever o design |
+| `reference/elicitation.md` | O que se deriva e de onde, e as decisões de cada fase (1–6) | Durante a elicitação, na fase em curso |
+| `reference/spec-writing-rules.md` | O que o design declara, por tema, e o arquivo com a regra inteira; o mapa das seções antigas | Ao escrever o design |
 | `reference/spec-filters-sync.md` | Filtro dinâmico, lookup endpoints e sync inbound multi-adapter | Mudança com `/schemas`+`/query` ou sync de N sistemas externos |
 | `reference/reverse-engineering.md` | Baseline da spec viva a partir do código, divergência código × spec, mapa de contextos de repo adotado | Contexto que roda sem spec, ou repo adotado |
 | `reference/memory-and-closing.md` | Versionamento, memória do contexto, checklist de fechamento, aprendizado | Ao tocar o frontmatter e ao fechar a entrega |

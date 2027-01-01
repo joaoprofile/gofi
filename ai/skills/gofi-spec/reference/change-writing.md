@@ -97,9 +97,11 @@ não tinha.
 - `contextos: [...]` lista **todo** contexto com delta; `depende_de` lista
   mudanças abertas que precisam ser aceitas antes desta.
 - `superficies: [...]` diz o que a mudança toca — `backend`, `web`, `mobile`,
-  `infra`. É o que o loop usa para despachar quem implementa: uma mudança só de
-  tela que não declara `web` vai para o implementador do backend. Vazio vale a
-  única superfície do projeto; num projeto com mais de uma, declare sempre.
+  `infra` (`gofi change new --surface`). É o que o loop usa para despachar quem
+  implementa e sentir cada superfície. Vazio vale a primeira superfície do
+  projeto; num projeto com tela e mais outra superfície de código, a mudança
+  não é aprovada sem ele. Um
+  requisito que a pessoa vê numa tela e a API serve toca as duas.
 - Mudança sem código a mudar (só remover um requisito, corrigir texto de
   cenário): `design: n/a`.
 
@@ -115,6 +117,11 @@ seções são as mesmas em todo pack, o conteúdo é do stack.
 - **Contratos** — rotas e eventos novos ou alterados, cada um com os REQ que
   realiza.
 - **Erros** — do catálogo do SDK/framework, cada um com o REQ que o pede.
+- **Interface** — só em mudança que toca `web` ou `mobile`, e obrigatória
+  nela: cada tela ou rota com os REQ que realiza, os estados (vazio,
+  carregando, erro, sucesso) e o que cada um mostra, os componentes do design
+  system e a operação de §Contratos que consome. Sem ela o `gofi-ui` infere a
+  tela, e inferir UX é o que a lei dele proíbe.
 - **Mapa de requisitos** — **todo** REQ ADICIONADO ou MODIFICADO e o
   componente que o realiza (onde vai o `gofi:implements`). Numa mudança de
   vários contextos, `ctx/REQ-NN` quando o número existe em mais de um.
