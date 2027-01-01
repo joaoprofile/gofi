@@ -15,6 +15,7 @@ import (
 
 	"github.com/joaoprofile/gofi/cli/internal/approval"
 	"github.com/joaoprofile/gofi/cli/internal/clipboard"
+	"github.com/joaoprofile/gofi/cli/internal/conduct"
 	"github.com/joaoprofile/gofi/cli/internal/engine"
 	"github.com/joaoprofile/gofi/cli/internal/intake"
 	"github.com/joaoprofile/gofi/cli/internal/loop"
@@ -669,7 +670,10 @@ func TestADialogDoesNotTakeWhatWasTypedForThePrompt(t *testing.T) {
 func TestThePanelShowsThePlanAsItStands(t *testing.T) {
 	m, _, _ := planModel(t, nil, nil)
 	m.width, m.height = 100, 30
-	m.plan = &plan{res: &intake.Result{Plan: []intake.Phase{{Role: "gofi-pd"}, {Role: "gofi-spec"}, {Role: "gofi-eng"}}}, next: 2}
+	res := &intake.Result{Plan: []intake.Phase{{Role: "gofi-pd"}, {Role: "gofi-spec"}, {Role: "gofi-eng"}}}
+	m.plan = &plan{res: res, steps: conduct.New(res, conduct.Options{})}
+	m.plan.steps.Turn(false)
+	m.plan.steps.Turn(false)
 	m.conducting, m.running, m.started = true, true, time.Now()
 	m.events = make(chan engine.Event)
 	text := strings.Join(m.panel(8), "\n")

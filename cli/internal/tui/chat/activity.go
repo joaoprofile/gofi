@@ -100,7 +100,7 @@ func (m model) panel(limit int) []string {
 
 	var facts, rows []string
 	if p := m.plan; p != nil && p.res != nil && len(p.res.Plan) > 0 {
-		facts = append(facts, i18n.T("panel.plan", min(max(p.next, 1), len(p.res.Plan)), len(p.res.Plan)))
+		facts = append(facts, i18n.T("panel.plan", min(max(p.at(), 1), len(p.res.Plan)), len(p.res.Plan)))
 		rows = append(rows, ansi.Truncate(" "+k.dim.Render(i18n.T("panel.plan_row"))+"  "+m.planStrip(), w, "…"))
 	}
 	if m.turnAtWork() {
@@ -110,8 +110,8 @@ func (m model) panel(limit int) []string {
 		switch {
 		case m.planning:
 			who = i18n.T("panel.planning")
-		case m.conducting && m.plan != nil && m.plan.next > 0 && m.plan.next <= len(m.plan.res.Plan):
-			who = "/" + m.plan.res.Plan[m.plan.next-1].Role
+		case m.conducting && m.plan != nil && m.plan.at() > 0:
+			who = "/" + m.plan.steps.Last().Role
 		}
 		line := " " + k.accent.Render("●") + " " + k.bold.Render(who)
 		about := []string{secs}
@@ -180,7 +180,7 @@ func (m model) panel(limit int) []string {
 func (m model) planStrip() string {
 	k := m.look
 	p := m.plan
-	at := p.next - 1 // the phase at work, or the last one that ran
+	at := p.at() - 1 // the phase at work, or the last one that ran
 	working := m.conducting || p.delivery != nil
 	var parts []string
 	for i, ph := range p.res.Plan {

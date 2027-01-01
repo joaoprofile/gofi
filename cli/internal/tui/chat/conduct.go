@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"strconv"
@@ -10,11 +11,11 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/joaoprofile/gofi/cli/internal/conduct"
 	"github.com/joaoprofile/gofi/cli/internal/engine"
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
 	"github.com/joaoprofile/gofi/cli/internal/intake"
 	"github.com/joaoprofile/gofi/cli/internal/loop"
-	"github.com/joaoprofile/gofi/cli/internal/runs"
 )
 
 // What the chat waits for while a plan is open.
@@ -76,23 +77,16 @@ type intakeDone struct {
 	err error
 }
 
-// plan is a request the chat conducts: its intake result and where it is.
+// plan is a request the chat conducts: its intake result, the plan under way
+// once it starts, and what the screen keeps beside it.
 type plan struct {
 	res     *intake.Result
-	next    int               // the phase to run next
+	steps   *conduct.Plan     // nil until the plan starts
 	answers map[string]string // what the person answered, for the last round
 	phase   engine.Session    // the running phase's own session
 
-	rec     *runs.Run // the run's record, from the first phase on
-	model   string    // the model a raised phase set, for the record
-	outcome string    // how the plan ended, for the record
-	verdict string    // the QA's last verdict, for the record
-
-	// decisions are what each role's elicitation left and what the person
-	// answered; they end the role's turn (intake.WithDecisions).
-	decisions map[string]*decided
-	asking    []intake.Question // the elicitation's questions still to answer
-	askingFor string            // the role they are for
+	asking  []intake.Question // the questions still to answer: an elicitation's, or a gate's
+	decided map[string]string // the answers to the elicitation's
 
 	delivery *delivery // the loop's delivery, while it runs
 
@@ -108,10 +102,12 @@ type plan struct {
 	accepted bool
 }
 
-// decided is an elicitation and its answers.
-type decided struct {
-	e       *intake.Elicitation
-	answers map[string]string
+// at is how many phases of the plan started, the running one included.
+func (p *plan) at() int {
+	if p.steps == nil {
+		return 0
+	}
+	return p.steps.At()
 }
 
 // runIntake plans a request off the update loop: the intake may consult the
@@ -212,7 +208,6 @@ func (m model) onPlanReply(text string, echo tea.Cmd) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(echo, m.runIntake(r.Request, m.plan.answers, false), tickCmd())
 	case waitElicit:
 		p := m.plan
-		d := p.decisions[p.askingFor]
 		if t == "seguir" || t == "/seguir" {
 			// The rest go on their recommendation, written down as assumed.
 			p.asking = nil
@@ -222,13 +217,14 @@ func (m model) onPlanReply(text string, echo tea.Cmd) (tea.Model, tea.Cmd) {
 			if n, err := strconv.Atoi(t); err == nil && n >= 1 && n <= len(q.Options) {
 				answer = q.Options[n-1]
 			}
-			d.answers[q.ID] = answer
+			p.decided[q.ID] = answer
 			p.asking = p.asking[1:]
 		}
 		if len(p.asking) > 0 {
 			return m, tea.Sequence(echo, say(m.questionBlock(p.asking[0])))
 		}
 		m.wait = waitNone
+		p.steps.Decide(p.decided)
 		return m.startPhase(echo)
 	case waitGate:
 		d := m.plan.delivery
@@ -277,8 +273,8 @@ func (m model) onPlanReply(text string, echo tea.Cmd) (tea.Model, tea.Cmd) {
 			m.wait = waitNone
 			// Past a review stop on the contract, the conductor seals what the
 			// person approved; one that does not pass stops the plan.
-			if p := m.plan; p != nil && p.next > 0 {
-				sealed, err := intake.SealContract(m.opts.Root, p.res, p.next-1)
+			if p := m.plan; p != nil && p.at() > 0 {
+				sealed, err := p.steps.Approve()
 				if err != nil {
 					m.stopPlan()
 					return m, tea.Sequence(echo, say(k.nested([]string{err.Error()}, k.warn)))
@@ -332,6 +328,7 @@ func no(t string) bool {
 
 // delivery is a delivery the loop is carrying out for the plan.
 type delivery struct {
+	flow     string
 	events   <-chan loop.Event
 	wait     func() error
 	stop     func()
@@ -368,9 +365,8 @@ func (m *model) stopDelivery() bool {
 	return true
 }
 
-// startDelivery hands what the plan builds to the loop — the sealed changes
-// of the context through the flow of the artifact — and skips the phases the
-// flow holds: the build and its audit are the loop's now.
+// startDelivery hands what the plan builds to the loop: the sealed changes of
+// the context, through the flow of the artifact.
 func (m model) startDelivery(flow string, before tea.Cmd) (tea.Model, tea.Cmd) {
 	p := m.plan
 	r := p.res
@@ -382,9 +378,8 @@ func (m model) startDelivery(flow string, before tea.Cmd) (tea.Model, tea.Cmd) {
 	p.closePhase()
 	d := m.opts.Deliver(flow, r.Context.Name)
 	events := d.Events
-	p.delivery = &delivery{events: d.Events, wait: d.Wait, stop: d.Stop, spent: map[string]float64{}}
-	for p.next++; p.next < len(r.Plan) && loop.Delivers(r.Plan[p.next].Produces) && !r.Plan[p.next].Elicit; p.next++ {
-	}
+	p.delivery = &delivery{flow: flow, events: d.Events, wait: d.Wait, stop: d.Stop, spent: map[string]float64{}}
+	p.steps.Handoff()
 	m.conducting = true
 	line := say("\n" + k.bullet(k.accent, i18n.T("ask.handoff", flow), k.bold, m.width))
 	if before != nil {
@@ -463,70 +458,53 @@ func (m model) onDeliveryDone() (tea.Model, tea.Cmd) {
 	if d.total() > 0 {
 		m.notice = i18n.T("chat.delivery.spent", d.total())
 	}
-	if err != nil || d.outcome != "accepted" {
-		why := d.outcome
-		if why == "" && err != nil {
-			why = err.Error()
-		}
+	why := d.outcome
+	if why == "" && err != nil {
+		why = err.Error()
+	}
+	if d.stopping && d.outcome != "accepted" {
+		err = context.Canceled // the person's stop, not a failure
+	}
+	if !p.steps.Delivered(d.flow, d.outcome, d.total(), err) {
 		m.stopPlan()
 		return m, say(k.nested([]string{i18n.T("run.not_accepted", why)}, k.warn))
 	}
-	if p.next >= len(p.res.Plan) {
+	if !p.steps.More() {
+		p.steps.Complete()
 		m.stopPlan()
 		return m, say("\n" + k.bullet(k.good, i18n.T("chat.plan.done"), k.text, m.width))
 	}
 	return m.startPhase(nil)
 }
 
-// startPhase runs the plan's next phase as one turn, in a session of its own:
-// the phase reads what the ones before it left on disk — the spec, the
-// context's memory, the code — never their conversation, nor the chat's. A
-// phase at its role's contract tier invokes the skill, which names that
-// tier's model; a phase the router raised runs its session on the tier's
-// model and has the agent follow the role's SKILL.md instead — invoking the
-// skill would run it on the contract's model.
+// startPhase runs the plan's next phase as one turn, in a session of its own,
+// on the model the plan gives it — else the one the chat was told to use.
 func (m model) startPhase(before tea.Cmd) (tea.Model, tea.Cmd) {
 	p := m.plan
-	r := p.res
-	ph := r.Plan[p.next]
 	k := m.look
-	if flow, build := loop.FlowFor(ph.Produces); build && !ph.Elicit {
-		return m.startDelivery(flow, before)
+	if p.steps == nil {
+		p.steps = conduct.New(p.res, conduct.Options{Root: m.opts.Root, Front: "chat", TierModel: m.opts.TierModel})
 	}
-	header := i18n.T("chat.plan.phase", p.next+1, len(r.Plan), ph.Role, string(ph.Tier))
-	if p.rec == nil && p.next == 0 {
-		// The record is for calibration; the plan does not wait on it.
-		p.rec, _ = runs.Start(m.opts.Root, "chat", r)
+	if flow, build := p.steps.Flow(); build {
+		return m.startDelivery(flow, before)
 	}
 	p.closePhase()
 	p.phase = m.opts.NewSession("")
 	sw, canSwitch := p.phase.(engine.ModelSwitcher)
-	text := intake.TurnFor(r, p.next, false)
-	p.model = ""
-	if ph.AsRole() && m.opts.TierModel != nil && canSwitch {
-		if model := m.opts.TierModel(ph.Tier); model != "" {
-			sw.SetModel(model)
-			p.model = model
-			text = intake.TurnFor(r, p.next, true)
-		}
-	}
-	if p.model == "" && canSwitch && m.chosenModel != "" {
+	t := p.steps.Turn(canSwitch)
+	switch {
+	case t.Model != "":
+		sw.SetModel(t.Model)
+	case canSwitch && m.chosenModel != "":
 		sw.SetModel(m.chosenModel)
 	}
-	if ph.ElicitFile != "" {
-		intake.ClearElicitation(m.opts.Root, ph.ElicitFile)
-	}
-	if d := p.decisions[ph.Role]; d != nil && !ph.Elicit {
-		text = intake.WithDecisions(text, d.e, d.answers)
-		delete(p.decisions, ph.Role)
-	}
-	p.next++
 	m.conducting = true
+	header := i18n.T("chat.plan.phase", p.at(), len(p.res.Plan), t.Phase.Role, string(t.Phase.Tier))
 	line := say("\n" + k.bullet(k.accent, header, k.bold, m.width))
 	if before != nil {
 		line = tea.Sequence(before, line)
 	}
-	return m.sendToEngine(text, line)
+	return m.sendToEngine(t.Text, line)
 }
 
 // afterPhase decides what follows a finished phase: stop on a failed turn,
@@ -535,43 +513,33 @@ func (m model) afterPhase() (tea.Model, tea.Cmd) {
 	k := m.look
 	p := m.plan
 	m.conducting = false
-	r := p.res
-	done := r.Plan[p.next-1]
-	var el *intake.Elicitation
-	var elErr error
-	if done.Elicit && done.ElicitFile != "" && !m.lastFailed {
-		el, elErr = intake.ReadElicitation(m.opts.Root, done.ElicitFile)
+	done := p.steps.Last()
+	var failure error
+	if m.lastFailed {
+		failure = errors.New(m.lastDone.Err)
 	}
-	asked := 0
-	if el != nil {
-		asked = len(el.Questions)
-	}
-	p.record(done, m.lastDone, m.lastFailed, asked)
-	if m.lastFailed || elErr != nil {
-		p.outcome = runs.OutcomeFailed
+	left, err := p.steps.Ended(m.lastDone, failure)
+	if err != nil {
 		m.stopPlan()
 		lines := []string{i18n.T("chat.plan.halted")}
-		if elErr != nil {
-			lines = append([]string{elErr.Error()}, lines...)
+		if failure == nil {
+			lines = append([]string{err.Error()}, lines...)
 		}
 		return m, say(k.nested(lines, k.warn))
 	}
 	if done.Elicit {
-		if el == nil {
+		if left == nil {
 			return m.startPhase(say(k.nested([]string{i18n.T("ask.elicit.none", done.Role)}, k.dim)))
 		}
-		if p.decisions == nil {
-			p.decisions = map[string]*decided{}
-		}
-		p.decisions[done.Role] = &decided{e: el, answers: map[string]string{}}
-		if qs := el.AsQuestions(); len(qs) > 0 {
+		p.decided = map[string]string{}
+		if qs := left.AsQuestions(); len(qs) > 0 {
 			// Asked here, where answering costs nothing, before the role
 			// runs on its own tier.
-			p.asking, p.askingFor = qs, done.Role
-			m.wait = waitElicit
+			p.asking, m.wait = qs, waitElicit
 			head := k.nested([]string{i18n.T("ask.elicit.questions", len(qs), done.Role)}, k.accent)
 			return m, tea.Sequence(say("\n"+head), say(m.questionBlock(qs[0])))
 		}
+		p.steps.Decide(p.decided)
 		return m.startPhase(nil)
 	}
 	return m.afterWriting()
@@ -584,7 +552,7 @@ func (m model) afterWriting() (tea.Model, tea.Cmd) {
 	k := m.look
 	p := m.plan
 	r := p.res
-	done := r.Plan[p.next-1]
+	done := p.steps.Last()
 	if p.asks && p.phase != nil {
 		// The role asked the person something: what is typed now is its
 		// answer, in its session — never a request to plan.
@@ -600,14 +568,14 @@ func (m model) afterWriting() (tea.Model, tea.Cmd) {
 			sensed, sensedErrs = say(block), errs
 		}
 	}
-	if p.next >= len(r.Plan) {
+	if !p.steps.More() {
 		if sensedErrs > 0 && p.phase != nil && !p.accepted {
 			// The plan ends here, but the PRD still asks for corrections:
 			// the role is one line away, in its own session.
 			m.wait, p.fixing = waitReply, true
 			return m, tea.Sequence(sensed, say("\n"+k.nested([]string{i18n.T("chat.plan.prd_fix", done.Role)}, k.accent)))
 		}
-		p.outcome = runs.OutcomeDone
+		p.steps.Complete()
 		msg := i18n.T("chat.plan.done")
 		if r.Next != "" {
 			msg += " " + i18n.T("chat.plan.next", r.Next)
@@ -615,7 +583,7 @@ func (m model) afterWriting() (tea.Model, tea.Cmd) {
 		m.stopPlan()
 		return m, tea.Sequence(sensed, say("\n"+k.bullet(k.good, msg, k.text, m.width)))
 	}
-	if done.ReviewAfter || intake.ApprovalAfter(r, p.next-1) {
+	if p.steps.Review() {
 		if done.Produces == "prd" {
 			// The end of the discovery: what the sensor found comes before
 			// the stop, and going on stays the person's to decide.
@@ -629,8 +597,8 @@ func (m model) afterWriting() (tea.Model, tea.Cmd) {
 		// A spec is read by the reviewer first: the person approves knowing
 		// what it found. It runs aside — a turn of its own — and once: an
 		// adjustment after it is checked by the seal, not read again.
-		if done.Produces == "spec" && m.opts.Review != nil && r.Context != nil && p.reviewed != p.next {
-			p.reviewed = p.next
+		if done.Produces == "spec" && m.opts.Review != nil && r.Context != nil && p.reviewed != p.at() {
+			p.reviewed = p.at()
 			review, ctx := m.opts.Review, r.Context.Name
 			ch := make(chan tea.Msg, 64)
 			go func() {
@@ -674,12 +642,11 @@ func (m model) prdSensed(ctx string) (string, int) {
 // going on means — the next leg, by name.
 func (m model) reviewPrompt() string {
 	p := m.plan
-	r := p.res
-	done, next := r.Plan[p.next-1], r.Plan[p.next]
+	done, next := p.steps.Last(), p.steps.Next()
 	switch {
 	case done.Produces == "prd":
 		return i18n.T("chat.plan.review.discovery", done.Role, next.Role)
-	case done.Produces == "spec" && legAt(r.Plan, p.next) == legDelivery && m.opts.Deliver != nil:
+	case done.Produces == "spec" && legAt(p.res.Plan, p.at()) == legDelivery && m.opts.Deliver != nil:
 		return i18n.T("chat.plan.review.spec", done.Role)
 	}
 	return i18n.T("chat.plan.review", done.Produces, next.Role)
@@ -738,30 +705,12 @@ func (m model) onReviewed(msg reviewed) (tea.Model, tea.Cmd) {
 	return m, tea.Sequence(out...)
 }
 
-// record writes a finished phase into the run's record.
-func (p *plan) record(ph intake.Phase, d engine.Done, failed bool, asked int) {
-	if p.rec == nil {
-		return
-	}
-	rp := runs.Phase{Role: ph.Role, Tier: string(ph.Tier), Model: p.model, Why: ph.Why, TierWhy: ph.TierWhy,
-		Seconds: d.Duration.Seconds(), CostUSD: d.CostUSD, OK: !failed, Asked: asked}
-	if failed {
-		rp.Error = d.Err
-	}
-	_ = p.rec.Phase(rp)
-}
-
 // stopPlan ends the plan, closes its record and puts the session's model back
 // if a phase set it.
 func (m *model) stopPlan() {
 	m.stopDelivery()
-	if p := m.plan; p != nil && p.rec != nil {
-		outcome := p.outcome
-		if outcome == "" {
-			outcome = runs.OutcomeStopped
-		}
-		_ = p.rec.Finish(outcome, p.verdict)
-		p.rec = nil
+	if p := m.plan; p != nil && p.steps != nil {
+		p.steps.Close()
 	}
 	if m.plan != nil && m.plan.phase != nil {
 		m.plan.closePhase()
@@ -837,13 +786,11 @@ func (m model) planBlock(r *intake.Result) string {
 		if legs > 1 && (i == 0 || leg != legAt(r.Plan, i-1)) {
 			lines = append(lines, k.bold.Render(legName(leg)))
 		}
-		if _, build := loop.FlowFor(ph.Produces); build && !ph.Elicit && m.opts.Deliver != nil && r.Context != nil {
+		if _, last, build := conduct.Build(r.Plan, i); build && m.opts.Deliver != nil && r.Context != nil {
 			// What is built is the loop's: its roles are dispatched by the
 			// change, not run here one by one.
 			lines = append(lines, fmt.Sprintf("%d. %s", i+1, i18n.T("chat.leg.loop")))
-			for i+1 < len(r.Plan) && loop.Delivers(r.Plan[i+1].Produces) && !r.Plan[i+1].Elicit {
-				i++
-			}
+			i = last
 			continue
 		}
 		tier := string(ph.Tier)
