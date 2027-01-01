@@ -62,11 +62,15 @@ var predicates = map[string][]string{
 	"loop.plan": {"layers"},
 }
 
-// Layers are what a plan divides the implementation of a backend change
-// into, in the order a plan usually takes them: the data, the domain, the
-// integrations with what is outside, the API. A role that implements one
-// declares it; the run dispatches it when its layer has work.
-var Layers = []string{"data", "domain", "integration", "api"}
+// Layers are what a plan divides the implementation of a change into, in
+// the order a plan usually takes them: the data, the domain, the
+// integrations with what is outside, the API — and the screens that consume
+// it (0004, O6). A role that implements one declares it; the run dispatches
+// it when its layer has work.
+var Layers = []string{"data", "domain", "integration", "api", LayerUI}
+
+// LayerUI is the layer of a change's screens, web or mobile.
+const LayerUI = "ui"
 
 // checkPredicate reports whether p is a fact a trigger can name.
 func checkPredicate(p string) error {

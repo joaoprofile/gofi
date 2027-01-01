@@ -69,8 +69,8 @@ type Contract struct {
 	// stage dispatches it when one of its Triggers holds.
 	Stage    string    `yaml:"stage"`
 	Triggers []Trigger `yaml:"triggers"`
-	// Layer is the part of a backend change the role implements, one of
-	// Layers: its turn gets the plan's tasks of that layer.
+	// Layer is the part of a change the role implements, one of Layers: its
+	// turn gets the plan's tasks of that layer.
 	Layer string `yaml:"layer"`
 	// Tools are what an internal role may use in its turn (0002, D15):
 	// read, edit, write, search, gofi (the index), verify, verdict, memory,

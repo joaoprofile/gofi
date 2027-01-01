@@ -33,6 +33,11 @@ intents: [tela, telas, interface, frontend, componente]
 needs: [context, change]
 visibility: internal
 stage: implement
+layer: ui
 triggers:
-  - any: [change.surface(web), change.surface(mobile)]
+  # The ui layer of the run's plan; with no plan, every pass.
+  - all: [layer(ui)]
+    any: [change.surface(web), change.surface(mobile)]
+  - all: [plan.none]
+    any: [change.surface(web), change.surface(mobile)]
 tools: [read, edit, write, search, gofi, verify, memory]

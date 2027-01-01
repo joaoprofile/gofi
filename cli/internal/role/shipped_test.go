@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/joaoprofile/gofi/cli/internal/config"
 )
 
 // The roles gofi ships parse, and every surface a change can touch has the
@@ -36,7 +38,12 @@ func TestTheShippedRolesCoverEverySurface(t *testing.T) {
 		t.Errorf("plan dispatches %+v", got)
 	}
 	for _, layer := range Layers {
-		got := Dispatch(roles, "implement", Facts{"change.surface(backend)": true, "layer(" + layer + ")": true})
+		// The screens are a layer of the plan too, of the surface they are.
+		surface := "backend"
+		if layer == LayerUI {
+			surface = "web"
+		}
+		got := Dispatch(roles, "implement", Facts{"change.surface(" + surface + ")": true, "layer(" + layer + ")": true})
 		if len(got) != 1 {
 			t.Errorf("layer %s dispatches %+v, want exactly one role", layer, got)
 		}
@@ -86,5 +93,13 @@ func TestTheShippedRolesCoverEverySurface(t *testing.T) {
 		if r.Contract.Stage == "implement" && !r.Contract.Internal() {
 			t.Errorf("%s implements and is still a slash command", r.Name)
 		}
+	}
+}
+
+// The config refuses a loop.plan by a list of its own: held here to what the
+// loop.plan fact takes.
+func TestTheConfigNamesThePlansARoleCanBeTriggeredBy(t *testing.T) {
+	if !slices.Equal(config.LoopPlans, predicates["loop.plan"]) {
+		t.Errorf("loop.plan: the config takes %v, a trigger %v", config.LoopPlans, predicates["loop.plan"])
 	}
 }
