@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -19,7 +20,13 @@ const (
 	ProposalTemplate = "proposal-template.md"
 	DeltaTemplate    = "delta-template.md"
 	DesignTemplate   = "design-template.md"
+	// InterfaceTemplate is the section a design gets when the change touches
+	// a screen: the same for every pack, whose template is the backend's.
+	InterfaceTemplate = "design-interface.md"
 )
+
+// interfaceBefore is the section of a design the Interface comes before.
+const interfaceBefore = "\n## Mapa de requisitos\n"
 
 var (
 	reChangeID  = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
@@ -40,7 +47,11 @@ type NewChange struct {
 	// NoGenesis keeps the first change of a context in changes/<id>/, as any
 	// other, instead of the context's own folder.
 	NoGenesis bool
-	Date      string // YYYY-MM-DD, for the templates' atualizado
+	// Surfaces are what the change touches — backend, web, mobile, infra —,
+	// written to the proposal; with a screen among them, the design gets its
+	// Interface section (0004, O5). Empty leaves the proposal's as it is.
+	Surfaces []string
+	Date     string // YYYY-MM-DD, for the templates' atualizado
 }
 
 // Placed is the id and the folder, relative to root, the change is created
@@ -134,6 +145,18 @@ func Create(root string, c NewChange) ([]string, error) {
 	if c.NoDesign {
 		proposal = setDesignNA(proposal)
 	}
+	screen := false
+	for _, s := range c.Surfaces {
+		if !slices.Contains(Surfaces, s) {
+			return nil, fmt.Errorf("%q não é uma superfície (%s)", s, strings.Join(Surfaces, ", "))
+		}
+		screen = screen || s == "web" || s == "mobile"
+	}
+	if len(c.Surfaces) > 0 {
+		if set, err := setFields(proposal, [][2]string{{FieldSurfaces, "[" + strings.Join(c.Surfaces, ", ") + "]"}}); err == nil {
+			proposal = set
+		}
+	}
 	files["proposal.md"] = fill.Replace(proposal)
 	delta, err := readTemplate(root, layout.Templates().Abs(root, DeltaTemplate))
 	if err != nil {
@@ -146,6 +169,9 @@ func Create(root string, c NewChange) ([]string, error) {
 		design, err := readTemplate(root, designTemplate(root, c.Language))
 		if err != nil {
 			return nil, err
+		}
+		if screen {
+			design = withInterface(root, design)
 		}
 		files["design.md"] = strings.ReplaceAll(fill.Replace(design), "{contexto}", contexts[0])
 	}
@@ -180,6 +206,22 @@ func designTemplate(root, lang string) string {
 		}
 	}
 	return layout.Templates().Abs(root, DesignTemplate)
+}
+
+// withInterface puts the Interface section in a design, before its map of
+// requirements — at the end, in a template with none. A project whose
+// templates are older than the section keeps its design as it is: the check
+// asks for the section, and says what it holds.
+func withInterface(root, design string) string {
+	b, err := os.ReadFile(layout.Templates().Abs(root, InterfaceTemplate))
+	if err != nil {
+		return design
+	}
+	section := strings.TrimSpace(string(b)) + "\n"
+	if i := strings.Index(design, interfaceBefore); i >= 0 {
+		return design[:i+1] + section + design[i:]
+	}
+	return strings.TrimRight(design, "\n") + "\n\n" + section
 }
 
 func readTemplate(root, path string) (string, error) {

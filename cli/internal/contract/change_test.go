@@ -1,6 +1,8 @@
 package contract
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -102,5 +104,47 @@ func TestChangesListsWhereEachStands(t *testing.T) {
 	changes = Changes(corpus(t, root))
 	if changes[0].Sealed || len(changes[0].Stale) != 1 || changes[0].Stale[0] != "specs/pedidos/changes/adicionar-rate-limit/design.md" {
 		t.Errorf("after an edit = %+v", changes[0])
+	}
+}
+
+// A change is created saying what it touches, and one that touches a screen
+// gets the Interface section in its design, before the map of requirements:
+// the pack's template is the backend's, and the section the same for all.
+func TestAChangeOfAScreenIsCreatedWithItsInterface(t *testing.T) {
+	root := realTemplates(t)
+	written, err := Create(root, NewChange{ID: "listar-pedidos", Contexts: []string{"pedidos"}, Language: "go", NoGenesis: true,
+		Surfaces: []string{"backend", "web"}, Date: "2026-01-02"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(name string) string {
+		for _, p := range written {
+			if strings.HasSuffix(p, name) {
+				b, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
+				return string(b)
+			}
+		}
+		t.Fatalf("%s was not written: %v", name, written)
+		return ""
+	}
+	if proposal := read("proposal.md"); !strings.Contains(proposal, "superficies: [backend, web]") {
+		t.Errorf("the proposal does not say what the change touches:\n%s", proposal)
+	}
+	design := read("design.md")
+	at, before := strings.Index(design, "\n## Interface\n"), strings.Index(design, "\n## Mapa de requisitos\n")
+	if at < 0 || before < at || strings.Count(design, "## Interface") != 1 {
+		t.Errorf("the design has no Interface before its map of requirements:\n%s", design)
+	}
+	// A change of the backend alone has none to fill in or to take out.
+	written, err = Create(root, NewChange{ID: "expor-total", Contexts: []string{"pedidos"}, Language: "go", NoGenesis: true,
+		Surfaces: []string{"backend"}, Date: "2026-01-02"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(read("design.md"), "## Interface") {
+		t.Error("a backend change got the Interface section")
+	}
+	if _, err := Create(root, NewChange{ID: "pintar-tela", Contexts: []string{"pedidos"}, Surfaces: []string{"tela"}, Date: "2026-01-02"}); err == nil || !strings.Contains(err.Error(), "não é uma superfície") {
+		t.Errorf("an unknown surface: %v", err)
 	}
 }
