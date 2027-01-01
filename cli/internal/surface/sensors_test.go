@@ -170,6 +170,31 @@ func TestEverySurfaceOfAChangeHasItsSensors(t *testing.T) {
 	}
 }
 
+// The tsconfig a Vite template makes only points at two others: tsc on it
+// checked nothing, and a screen with a type error passed its build.
+func TestATsconfigThatOnlyReferencesOthersIsCheckedThroughThem(t *testing.T) {
+	root, cfg := webProject(t)
+	writeFile(t, filepath.Join(root, "frontend/package.json"), `{"scripts":{"build":"tsc -b && vite build"}}`)
+	build := func(tsconfig string) string {
+		t.Helper()
+		writeFile(t, filepath.Join(root, "frontend/tsconfig.json"), tsconfig)
+		cmds, err := Commands(cfg, root, []string{"web"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cmds["build:frontend"].Run
+	}
+	const tsc = "npx --no-install tsc --noEmit --pretty false"
+	got := build("{\n  // the solution\n  \"files\": [],\n  \"references\": [{\"path\": \"./tsconfig.app.json\"}, {\"path\": \"./tsconfig.node.json\"},],\n}")
+	if want := "cd frontend && " + tsc + ` -p "./tsconfig.app.json" && ` + tsc + ` -p "./tsconfig.node.json"`; got != want {
+		t.Errorf("build = %q, want %q", got, want)
+	}
+	// One with files of its own is checked as it is.
+	if got := build(`{"include":["src"],"references":[{"path":"./tsconfig.node.json"}]}`); got != "cd frontend && "+tsc {
+		t.Errorf("build = %q", got)
+	}
+}
+
 // A worktree had no node_modules: every check of the web surface failed on
 // a missing tool, not on the change. The surface's dependencies are linked.
 func TestTheUIDependenciesAreLinkedIntoTheWorktree(t *testing.T) {

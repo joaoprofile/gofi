@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/joaoprofile/gofi/cli/internal/config"
+	"github.com/joaoprofile/gofi/cli/internal/graph/extract/tsjs"
 	"github.com/joaoprofile/gofi/cli/internal/pack"
 )
 
@@ -212,7 +213,17 @@ func uiSensors(work string, s *config.UISurface) map[string]pack.Command {
 		// tsc places each error — file(line,col): message — whoever runs it.
 		cmds["build"] = pack.Command{Run: in + pm + " run " + sc, Format: pack.FormatLines}
 	} else if fileExists(filepath.Join(abs, "tsconfig.json")) {
-		cmds["build"] = pack.Command{Run: in + "npx --no-install tsc --noEmit --pretty false", Format: pack.FormatLines}
+		const tsc = "npx --no-install tsc --noEmit --pretty false"
+		checks := []string{tsc}
+		// A tsconfig that only points at others checks nothing by itself:
+		// each of them is checked.
+		if refs := tsjs.References(filepath.Join(abs, "tsconfig.json")); len(refs) > 0 {
+			checks = nil
+			for _, ref := range refs {
+				checks = append(checks, tsc+` -p "`+ref+`"`)
+			}
+		}
+		cmds["build"] = pack.Command{Run: in + strings.Join(checks, " && "), Format: pack.FormatLines}
 	}
 	if sc := script("lint"); sc != "" {
 		cmds["static"] = pack.Command{Run: in + pm + " run " + sc, Format: pack.FormatExit}

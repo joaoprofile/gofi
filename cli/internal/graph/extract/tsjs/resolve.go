@@ -169,6 +169,33 @@ func readTSConfig(root string) (string, map[string][]string) {
 // itself cannot hang the scan.
 const maxConfigExtends = 8
 
+// References are the projects a tsconfig.json only points at, as it writes
+// them: the "solution" a Vite template makes, with no file of its own. tsc on
+// it alone checks nothing and passes. Empty for one with files to check.
+func References(file string) []string {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return nil
+	}
+	var cfg struct {
+		Files      *[]string `json:"files"`
+		Include    []string  `json:"include"`
+		References []struct {
+			Path string `json:"path"`
+		} `json:"references"`
+	}
+	if json.Unmarshal(stripJSONComments(b), &cfg) != nil || cfg.Files == nil || len(*cfg.Files)+len(cfg.Include) > 0 {
+		return nil
+	}
+	var out []string
+	for _, r := range cfg.References {
+		if r.Path != "" {
+			out = append(out, r.Path)
+		}
+	}
+	return out
+}
+
 func loadTSConfig(root, file string, depth int) (string, map[string][]string) {
 	if depth > maxConfigExtends {
 		return "", nil
