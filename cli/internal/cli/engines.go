@@ -49,8 +49,9 @@ func agentEngine(cfg *config.GofiConfig, root, mode string, tools []string) (fun
 // not per tool, and run the role in theirs.
 //
 // A turn of the loop is isolated: it runs on the project alone, with gofi's
-// MCP server only, and its system prompt says no one reads its text.
-func agentSessions(cfg *config.GofiConfig, root, mode string, tools []string, loopTurn bool) (func(model string, grant []string, budget float64) engine.Session, error) {
+// MCP server only, and its system prompt says no one reads its text. env is
+// added to what the sessions, and the servers they start, run with.
+func agentSessions(cfg *config.GofiConfig, root, mode string, tools []string, loopTurn bool, env ...string) (func(model string, grant []string, budget float64) engine.Session, error) {
 	h, ok := host.Get(cfg.AI.Host)
 	if !ok {
 		return nil, fmt.Errorf("ai.host %q — %s", cfg.AI.Host, strings.Join(host.IDs(), ", "))
@@ -63,7 +64,7 @@ func agentSessions(cfg *config.GofiConfig, root, mode string, tools []string, lo
 		}
 		return func(model string, grant []string, _ float64) engine.Session {
 			sandbox, config := codexTools(grant)
-			return skillTurns{codex.New(codex.Options{Executable: exe, Dir: root, Model: model, Sandbox: sandbox, Config: config})}
+			return skillTurns{codex.New(codex.Options{Executable: exe, Dir: root, Model: model, Sandbox: sandbox, Config: config, Env: env})}
 		}, nil
 	case host.Copilot.ID:
 		exe, err := hostExecutable(h, EnvCopilot, copilot.DefaultExecutable)
@@ -71,7 +72,7 @@ func agentSessions(cfg *config.GofiConfig, root, mode string, tools []string, lo
 			return nil, err
 		}
 		return func(model string, grant []string, _ float64) engine.Session {
-			return skillTurns{copilot.New(copilot.Options{Executable: exe, Dir: root, Model: model, Deny: copilotDenied(grant)})}
+			return skillTurns{copilot.New(copilot.Options{Executable: exe, Dir: root, Model: model, Deny: copilotDenied(grant), Env: env})}
 		}, nil
 	}
 	if err := requireClaudeCode(os.Getenv(EnvEngine)); err != nil {
@@ -86,7 +87,7 @@ func agentSessions(cfg *config.GofiConfig, root, mode string, tools []string, lo
 		// the engine refuses before the integrity stage would (0002, D12).
 		denied = append(denied, protectedWrites...)
 		o := claude.Options{Executable: os.Getenv(EnvEngine), Dir: root, Model: model,
-			PermissionMode: mode, AllowedTools: allowed, DisallowedTools: denied, MaxBudgetUSD: budget}
+			PermissionMode: mode, AllowedTools: allowed, DisallowedTools: denied, MaxBudgetUSD: budget, Env: env}
 		if loopTurn {
 			o.SystemPrompt, o.Isolated, o.MCPConfig = loopSystemPrompt, true, host.MCPConfig()
 			if grant != nil {
@@ -121,7 +122,10 @@ var claudeGrants = map[string][]string{
 // gofiGrants are the tools of gofi's MCP server, by their name on it, for
 // each tool a contract grants: the same on every host.
 var gofiGrants = map[string][]string{
-	"gofi": {"find", "show", "path", "impact", "index_status", "index"},
+	// No index_status: the loop rebuilds the index after every turn that
+	// writes, and a turn that asked whether it was fresh spent a call to be
+	// told so (0004, §2.5).
+	"gofi": {"find", "show", "path", "impact", "index"},
 	// A role searches through the graph, never the raw tree: find ranks
 	// symbols and documents, and with text or regex finds exact text, each
 	// line under the symbol or section that holds it.

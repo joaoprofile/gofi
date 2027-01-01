@@ -17,6 +17,7 @@ import (
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
 	"github.com/joaoprofile/gofi/cli/internal/layout"
 	"github.com/joaoprofile/gofi/cli/internal/scan"
+	"github.com/joaoprofile/gofi/cli/internal/surface"
 	"github.com/joaoprofile/gofi/cli/internal/trace"
 )
 
@@ -192,26 +193,20 @@ func projectStatus(root string, cfg *config.GofiConfig) ([]ContextStatus, error)
 	}
 
 	// How much of each living spec the code answers.
-	if lp, err := projectPack(cfg); err == nil {
-		src := ""
-		if cfg.Backend != nil {
-			src = cfg.Backend.Path
-		}
-		if marks, err := trace.Scan(root, src, lp); err == nil {
-			var sources []trace.Source
-			for _, d := range all {
-				if d.Kind == contract.KindSpec && d.Change == "" && d.Context != "" {
-					sources = append(sources, trace.Source{Context: d.Context, Doc: d.Path, Requirements: contract.Requirements(d)})
-				}
+	if marks, err := surface.Marks(root, cfg); err == nil {
+		var sources []trace.Source
+		for _, d := range all {
+			if d.Kind == contract.KindSpec && d.Change == "" && d.Context != "" {
+				sources = append(sources, trace.Source{Context: d.Context, Doc: d.Path, Requirements: contract.Requirements(d)})
 			}
-			for _, row := range trace.Matrix(sources, marks) {
-				c := get(row.Context)
-				switch {
-				case row.Scenario && !row.Gap():
-					c.Scenarios[1]++
-				case !row.Scenario && !row.Gap():
-					c.Requirements[1]++
-				}
+		}
+		for _, row := range trace.Matrix(sources, marks) {
+			c := get(row.Context)
+			switch {
+			case row.Scenario && !row.Gap():
+				c.Scenarios[1]++
+			case !row.Scenario && !row.Gap():
+				c.Requirements[1]++
 			}
 		}
 	}

@@ -67,8 +67,8 @@ func checkpointProjectAt(t *testing.T, verdictJSON, rel, id string) (string, fun
 	root := configuredProject(t)
 	t.Chdir(root)
 	runPorts.open = func(dir string) engine.Session { return scriptedSession{root: dir, verdict: verdictJSON} }
-	runPorts.regenerate = func(context.Context, string) error { return nil }
-	t.Cleanup(func() { runPorts.open, runPorts.regenerate = nil, nil })
+	runPorts.Regenerate = func(context.Context, string) error { return nil }
+	t.Cleanup(func() { runPorts.open, runPorts.Regenerate = nil, nil })
 	installRoles(t, root)
 	writeFile(t, layout.Roles().Abs(root, "gofi-triage", "contract.yaml"), readFile(t, filepath.Join(shippedSkills, "gofi-triage", "contract.yaml")))
 	writeFile(t, layout.Roles().Abs(root, "gofi-triage", "SKILL.md"), "# /gofi-triage\n")

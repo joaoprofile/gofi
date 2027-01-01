@@ -15,6 +15,7 @@ import (
 
 	"github.com/joaoprofile/gofi/cli/internal/config"
 	"github.com/joaoprofile/gofi/cli/internal/contract"
+	"github.com/joaoprofile/gofi/cli/internal/delivery"
 	"github.com/joaoprofile/gofi/cli/internal/docs"
 	"github.com/joaoprofile/gofi/cli/internal/graph/workspace"
 	"github.com/joaoprofile/gofi/cli/internal/host"
@@ -24,6 +25,8 @@ import (
 	"github.com/joaoprofile/gofi/cli/internal/loop"
 	"github.com/joaoprofile/gofi/cli/internal/retrieval"
 	"github.com/joaoprofile/gofi/cli/internal/sensor"
+	"github.com/joaoprofile/gofi/cli/internal/stage"
+	"github.com/joaoprofile/gofi/cli/internal/surface"
 	"github.com/joaoprofile/gofi/cli/internal/verdict"
 )
 
@@ -65,7 +68,7 @@ func runMCP(cmd *cobra.Command, _ []string) error {
 	}
 	language := ""
 	if cfg, _, err := loadProjectConfig(); err == nil {
-		language = backendLanguage(cfg)
+		language = surface.BackendLanguage(cfg)
 	}
 	return newMCPServer(root, language).Run(cmd.Context(), &mcp.StdioTransport{})
 }
@@ -183,11 +186,11 @@ func (g *gofiMCP) verify(ctx context.Context, _ *mcp.CallToolRequest, a verifyAr
 	}
 	var surfaces []string
 	if a.Change != "" {
-		if surfaces, err = changeSurfaces(cfg, g.root, a.Change); err != nil {
+		if surfaces, err = surface.Touched(cfg, g.root, a.Change); err != nil {
 			return nil, nil, err
 		}
 	}
-	cmds, err := sensorCommandsFor(cfg, g.root, surfaces)
+	cmds, err := surface.Commands(cfg, g.root, surface.Side(surfaces, os.Getenv(surface.EnvSide)))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -204,12 +207,12 @@ func (g *gofiMCP) verify(ctx context.Context, _ *mcp.CallToolRequest, a verifyAr
 			return nil, nil, fmt.Errorf("verify %s: name the run and the change the turn names", st)
 		}
 		if st == "trace" {
-			cmds["trace"] = traceSensor(a.Change, a.Run)
-		} else if graphEnabled(cfg) && workspace.CanExtract(g.root, backendLanguage(cfg)) {
-			cmds["graph"] = graphSensor(a.Change, a.Run)
+			cmds["trace"] = stage.TraceCommand(a.Change, a.Run)
+		} else if surface.HasGraph(cfg) && workspace.CanExtract(g.root, surface.BackendLanguage(cfg)) {
+			cmds["graph"] = stage.GraphCommand(a.Change, a.Run)
 		}
 	}
-	res := sensor.Runner{Root: g.root, Commands: cmds, Cache: true}.Run(ctx, stages)
+	res := sensor.Runner{Root: g.root, Commands: cmds, Cache: true, LeavesOut: surface.LeavesOut(cfg)}.Run(ctx, stages)
 	var b strings.Builder
 	if len(res.Failed) == 0 {
 		fmt.Fprintf(&b, "ok: %s", strings.Join(stages, ", "))
@@ -222,6 +225,9 @@ func (g *gofiMCP) verify(ctx context.Context, _ *mcp.CallToolRequest, a verifyAr
 			b.WriteString(loop.FormatFindings(res.Findings))
 		} else {
 			b.WriteString(clipTail(res.Output, 4000))
+		}
+		if missing := delivery.MissingPackages(ctx, g.root, cfg); len(missing) > 0 {
+			fmt.Fprintf(&b, "\nAinda não instaladas: %s. Não é erro do código: na execução, o gofi pede a instalação à pessoa quando o turno termina.\n", strings.Join(missing, ", "))
 		}
 	}
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: b.String()}}}, nil, nil

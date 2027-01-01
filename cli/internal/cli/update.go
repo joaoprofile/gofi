@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/joaoprofile/gofi/cli/internal/surface"
+
 	"github.com/spf13/cobra"
 
 	"github.com/joaoprofile/gofi/cli/internal/audit"
@@ -112,7 +114,7 @@ func runAuditOnly() error {
 // runAudit inspects what no update target rewrites: .gofi.yaml, specs/, prd/
 // and the preserved .claude/knowledge/ tree.
 func runAudit(cfg *config.GofiConfig) []audit.Finding {
-	opts := audit.Options{GraphEnabled: graphEnabled(cfg)}
+	opts := audit.Options{GraphEnabled: surface.HasGraph(cfg)}
 	// The upstream tree is what reveals which expertise packs never reached
 	// the project. It comes from the same cache the update just used,
 	// so asking again is cheap; when it cannot be fetched the check is skipped
@@ -215,15 +217,6 @@ func printUpdatePlan(what, dir string, plan []scaffold.Change, edited []string) 
 			fmt.Printf("  %s\n", f)
 		}
 	}
-}
-
-// backendLang returns the project's backend language, or "" for a front-only
-// project (no backend: block).
-func backendLang(cfg *config.GofiConfig) string {
-	if cfg.Backend == nil {
-		return ""
-	}
-	return cfg.Backend.Language
 }
 
 func short(sha string) string {

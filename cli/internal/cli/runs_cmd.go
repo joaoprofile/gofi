@@ -13,6 +13,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/joaoprofile/gofi/cli/internal/contract"
+	"github.com/joaoprofile/gofi/cli/internal/delivery"
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
 	"github.com/joaoprofile/gofi/cli/internal/loop"
 	"github.com/joaoprofile/gofi/cli/internal/tui/watch"
@@ -33,7 +34,7 @@ node, or ended with its outcome.`,
 			if err != nil {
 				return err
 			}
-			settleLandings(context.Background(), root)
+			delivery.SettleLandings(context.Background(), root)
 			runs, err := loop.List(root)
 			if err != nil {
 				return err
@@ -260,7 +261,7 @@ gofi watch --frame --width 80 --height 30`,
 			if err != nil {
 				return err
 			}
-			settleLandings(context.Background(), root)
+			delivery.SettleLandings(context.Background(), root)
 			if frame, _ := cmd.Flags().GetBool("frame"); frame {
 				w, _ := cmd.Flags().GetInt("width")
 				h, _ := cmd.Flags().GetInt("height")
@@ -269,7 +270,7 @@ gofi watch --frame --width 80 --height 30`,
 			}
 			return watch.Run(watch.Options{
 				Root: root, Project: cfg.Project.Name,
-				Start:   func(args ...string) (string, error) { return detachRun(root, args...) },
+				Start:   func(args ...string) (string, error) { return delivery.Detach(root, args...) },
 				Changes: func() ([]string, error) { return startable(root) },
 			})
 		},

@@ -6,6 +6,7 @@ import (
 	"github.com/joaoprofile/gofi/cli/internal/config"
 	"github.com/joaoprofile/gofi/cli/internal/host"
 	"github.com/joaoprofile/gofi/cli/internal/layout"
+	"github.com/joaoprofile/gofi/cli/internal/surface"
 )
 
 // targetPlan is one update target, computed and not yet applied: what it
@@ -75,7 +76,7 @@ func gofiZoneTargets(cfg *config.GofiConfig, force bool) (plans []*targetPlan, s
 		{"agents", true, func() (*targetPlan, error) { return agentsTarget(cfg, force) }},
 		{"expertise", true, func() (*targetPlan, error) { return expertiseTarget(cfg, force) }},
 		{"templates", true, func() (*targetPlan, error) { return templatesTarget(cfg, force) }},
-		{"sdk", backendLang(cfg) != "", func() (*targetPlan, error) { return sdkTarget(cfg, force) }},
+		{"sdk", surface.BackendLanguage(cfg) != "", func() (*targetPlan, error) { return sdkTarget(cfg, force) }},
 		{"ds", len(uiSurfacesFromConfig(cfg)) > 0, func() (*targetPlan, error) { return dsTarget(cfg, force) }},
 	}
 	for _, p := range planners {

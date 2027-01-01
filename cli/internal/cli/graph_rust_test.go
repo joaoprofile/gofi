@@ -11,6 +11,7 @@ import (
 	"github.com/joaoprofile/gofi/cli/internal/config"
 	"github.com/joaoprofile/gofi/cli/internal/graph/extract/external"
 	"github.com/joaoprofile/gofi/cli/internal/loop"
+	"github.com/joaoprofile/gofi/cli/internal/stage"
 )
 
 // A Rust backend has a graph: gofi installs the extractor it carries, built
@@ -43,7 +44,7 @@ func TestARustTreeIsHeldToItsLayerRules(t *testing.T) {
 	}
 	runGraphBuildIn(t, root)
 	const run = "r-1"
-	if err := captureBaseline(root, run); err != nil {
+	if err := stage.CaptureGraph(root, run); err != nil {
 		t.Fatal(err)
 	}
 	write("src/pontos/handler.rs", "use crate::pontos::repository::PontosRepository;\n\npub fn get() -> i64 {\n    PontosRepository.saldo()\n}\n")

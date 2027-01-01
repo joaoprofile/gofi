@@ -10,6 +10,7 @@ import (
 	"github.com/joaoprofile/gofi/cli/internal/loop"
 	"github.com/joaoprofile/gofi/cli/internal/pack"
 	"github.com/joaoprofile/gofi/cli/internal/sensor"
+	"github.com/joaoprofile/gofi/cli/internal/stage"
 )
 
 // layered is a configured project with a context in three layers: the
@@ -32,7 +33,7 @@ func TestGraphCheckHoldsTheChangeToItsBaseline(t *testing.T) {
 	root := layered(t)
 	runGraphBuildIn(t, root)
 	const run = "r-1"
-	if err := captureBaseline(root, run); err != nil {
+	if err := stage.CaptureGraph(root, run); err != nil {
 		t.Fatal(err)
 	}
 	// The change: the repository gains a check, the handler now reaches the
@@ -75,7 +76,7 @@ func TestGraphCheckHoldsTheChangeToItsBaseline(t *testing.T) {
 	}
 
 	// The verdict's finding placed by line is keyed by its symbol.
-	at := symbolAt(root)
+	at := stage.SymbolAt(root)
 	if s := at("src/domain/pedidos/handler/pedidos_handler.go", 11); s != "domain/pedidos/handler.Post" {
 		t.Errorf("symbolAt = %q", s)
 	}

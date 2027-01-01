@@ -94,8 +94,8 @@ func TestAGenesisThatAlsoChangesAnotherContext(t *testing.T) {
 	if out, err := runSpec(t, root, "check", "signup"); err != nil {
 		t.Fatalf("spec check signup: %v\n%s", err, out)
 	}
-	if got, err := changeDirOf(root, "signup"); err != nil || got != "specs/signup" {
-		t.Errorf("review finds the genesis at %q: %v", got, err)
+	if got, ok := contract.FindChange(root, "signup"); !ok || got != "specs/signup" {
+		t.Errorf("review finds the genesis at %q", got)
 	}
 	if out, err := runChange(t, root, "approve", "signup"); err != nil || strings.Count(out, "sha256:") != 4 {
 		t.Fatalf("approve: %v\n%s", err, out)

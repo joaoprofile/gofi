@@ -43,8 +43,8 @@ func TestARunInAWorktreeLandsOnTheCurrentBranch(t *testing.T) {
 		return fakeSession{root: dir, prompts: &prompts}
 	}
 	regenerated := 0
-	runPorts.regenerate = func(context.Context, string) error { regenerated++; return nil }
-	t.Cleanup(func() { runPorts.open, runPorts.regenerate = nil, nil })
+	runPorts.Regenerate = func(context.Context, string) error { regenerated++; return nil }
+	t.Cleanup(func() { runPorts.open, runPorts.Regenerate = nil, nil })
 	installRoles(t, root)
 	quietPorts(t)
 	writeFile(t, filepath.Join(root, ".gofi.yaml"), readFile(t, filepath.Join(root, ".gofi.yaml"))+"loop:\n  sensors:\n    test: \"true\"\n    build: \"true\"\n")

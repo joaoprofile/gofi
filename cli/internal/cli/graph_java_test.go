@@ -11,6 +11,7 @@ import (
 	"github.com/joaoprofile/gofi/cli/internal/config"
 	"github.com/joaoprofile/gofi/cli/internal/graph/extract/external"
 	"github.com/joaoprofile/gofi/cli/internal/loop"
+	"github.com/joaoprofile/gofi/cli/internal/stage"
 )
 
 // A Java backend has a graph: gofi installs the extractor it carries, the
@@ -40,7 +41,7 @@ func TestAJavaTreeIsHeldToItsLayerRules(t *testing.T) {
 	}
 	runGraphBuildIn(t, root)
 	const run = "r-1"
-	if err := captureBaseline(root, run); err != nil {
+	if err := stage.CaptureGraph(root, run); err != nil {
 		t.Fatal(err)
 	}
 	write("PontosResource.java", "package com.acme.loja.pontos;\n\npublic class PontosResource {\n    private final PontosService svc;\n    private final PontosRepository repo;\n\n    public PontosResource(PontosService svc, PontosRepository repo) { this.svc = svc; this.repo = repo; }\n\n    public long get(String c) { return repo.saldo(c); }\n}\n")

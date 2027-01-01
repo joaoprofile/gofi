@@ -10,9 +10,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/joaoprofile/gofi/cli/internal/config"
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
 	"github.com/joaoprofile/gofi/cli/internal/sonar"
+	"github.com/joaoprofile/gofi/cli/internal/surface"
 )
 
 func newSonarCmd() *cobra.Command {
@@ -93,10 +93,10 @@ func runSonarStart() error {
 	// The rendered file documents the effective config (and is what
 	// `gofi sonar config` prints); the scan itself passes the same properties
 	// as -D flags so it works regardless of which sonar-scanner is installed.
-	if _, err := sonar.WriteConfig(root, cfg.Sonar, backendLanguage(cfg)); err != nil {
+	if _, err := sonar.WriteConfig(root, cfg.Sonar, surface.BackendLanguage(cfg)); err != nil {
 		return fmt.Errorf("write sonar-project.properties: %w", err)
 	}
-	scannerArgs, err := sonar.ScannerArgs(cfg.Sonar, backendLanguage(cfg))
+	scannerArgs, err := sonar.ScannerArgs(cfg.Sonar, surface.BackendLanguage(cfg))
 	if err != nil {
 		return fmt.Errorf("build sonar-scanner arguments: %w", err)
 	}
@@ -114,7 +114,7 @@ func runSonarConfig() error {
 	if err != nil {
 		return err
 	}
-	configPath, err := sonar.WriteConfig(root, cfg.Sonar, backendLanguage(cfg))
+	configPath, err := sonar.WriteConfig(root, cfg.Sonar, surface.BackendLanguage(cfg))
 	if err != nil {
 		return fmt.Errorf("write sonar-project.properties: %w", err)
 	}
@@ -173,16 +173,4 @@ func warnSonarEnv(w io.Writer, hostURLFromConfig string) {
 		fmt.Fprintln(w, "    My Account → Security → Generate Tokens, then export SONAR_TOKEN=<token>.")
 	}
 	fmt.Fprintln(w, "  Tip: put both in a .env at the project root — gofi loads it automatically (no `source .env` needed).")
-}
-
-// backendLanguage returns the project's backend language, or "" for a
-// front-only project. Used to pick the sonar coverage report property.
-func backendLanguage(cfg *config.GofiConfig) string {
-	// A nil config is not just "no backend": it is what loadProjectConfig
-	// returns when .gofi.yaml fails to validate, and every caller that shrugs
-	// off that error lands here.
-	if cfg == nil || cfg.Backend == nil {
-		return ""
-	}
-	return cfg.Backend.Language
 }

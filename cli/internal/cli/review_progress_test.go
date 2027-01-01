@@ -8,9 +8,7 @@ import (
 	"time"
 
 	"github.com/joaoprofile/gofi/cli/internal/engine"
-	"github.com/joaoprofile/gofi/cli/internal/host"
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
-	"github.com/joaoprofile/gofi/cli/internal/loop"
 )
 
 // slowSession reads for a while before it ends: no tool, no text.
@@ -32,35 +30,6 @@ func (s slowSession) Send(ctx context.Context, t engine.Turn) (<-chan engine.Eve
 		}
 	}()
 	return ch, nil
-}
-
-func stillLine() string {
-	return strings.TrimSpace(strings.TrimSuffix(i18n.T("turn.still", ""), "%!s(MISSING)"))
-}
-
-// A turn that reads at length says it is still going; one that is quiet
-// (events mode) or has no heartbeat says nothing of its own.
-func TestATurnWithoutEventsSaysItIsStillGoing(t *testing.T) {
-	var prompts []string
-	open := func(string, string, host.Tier, []string, float64) engine.Session {
-		return slowSession{fakeSession{prompts: &prompts}, 120 * time.Millisecond}
-	}
-	var out strings.Builder
-	a := &engineAgent{root: t.TempDir(), run: "r-1", open: open, out: &out, heartbeat: 20 * time.Millisecond}
-	if _, err := a.Run(context.Background(), loop.Turn{Node: "review", Iter: 1, Prompt: "p"}); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out.String(), stillLine()) {
-		t.Errorf("no heartbeat:\n%s", out.String())
-	}
-	out.Reset()
-	a.heartbeat = 0
-	if _, err := a.Run(context.Background(), loop.Turn{Node: "review", Iter: 1, Prompt: "p"}); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(out.String(), stillLine()) {
-		t.Errorf("a heartbeat with none asked for:\n%s", out.String())
-	}
 }
 
 // A review is bounded by loop.turn_timeout: a reviewer that does not end is

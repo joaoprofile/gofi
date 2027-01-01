@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/joaoprofile/gofi/cli/internal/contract"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,12 +15,14 @@ import (
 
 	"github.com/joaoprofile/gofi/cli/internal/approval"
 	"github.com/joaoprofile/gofi/cli/internal/config"
+	"github.com/joaoprofile/gofi/cli/internal/contract"
 	"github.com/joaoprofile/gofi/cli/internal/engine"
 	"github.com/joaoprofile/gofi/cli/internal/engine/claude"
 	"github.com/joaoprofile/gofi/cli/internal/guard"
 	"github.com/joaoprofile/gofi/cli/internal/host"
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
 	"github.com/joaoprofile/gofi/cli/internal/intake"
+	"github.com/joaoprofile/gofi/cli/internal/surface"
 	"github.com/joaoprofile/gofi/cli/internal/toolchain"
 	"github.com/joaoprofile/gofi/cli/internal/tui/chat"
 )
@@ -254,7 +255,7 @@ func chatIntake(cfg *config.GofiConfig, root string) func(string, map[string]str
 	engines.Warm(root)
 	return func(text string, answers map[string]string, proceed bool) (*intake.Result, error) {
 		return intake.Run(root, text, intake.Options{
-			Language: backendLanguage(cfg),
+			Language: surface.BackendLanguage(cfg),
 			Model:    lightModelFor(cfg),
 			CacheDir: filepath.Join(root, ".gofi", "cache", "intake"),
 			Answers:  answers,

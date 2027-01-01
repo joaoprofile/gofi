@@ -14,7 +14,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/joaoprofile/gofi/cli/internal/config"
 	"github.com/joaoprofile/gofi/cli/internal/engine"
 	"github.com/joaoprofile/gofi/cli/internal/layout"
 	"github.com/joaoprofile/gofi/cli/internal/pack"
@@ -90,10 +89,10 @@ func installRoles(t *testing.T, root string) {
 // running the test binary as gofi, to index or regenerate.
 func quietPorts(t *testing.T) {
 	t.Helper()
-	runPorts.graph = &pack.Command{Run: "true", Format: pack.FormatExit}
-	runPorts.trace = &pack.Command{Run: "true", Format: pack.FormatExit}
-	runPorts.integrity = &pack.Command{Run: "true", Format: pack.FormatExit}
-	t.Cleanup(func() { runPorts.graph, runPorts.trace, runPorts.integrity = nil, nil, nil })
+	runPorts.Graph = &pack.Command{Run: "true", Format: pack.FormatExit}
+	runPorts.Trace = &pack.Command{Run: "true", Format: pack.FormatExit}
+	runPorts.Integrity = &pack.Command{Run: "true", Format: pack.FormatExit}
+	t.Cleanup(func() { runPorts.Graph, runPorts.Trace, runPorts.Integrity = nil, nil, nil })
 }
 
 func (fakeSession) Cancel()      {}
@@ -196,61 +195,6 @@ func TestRunCarriesAnApprovedChangeToTheLivingSpec(t *testing.T) {
 	var exit *ExitCodeError
 	if _, err := run(newRunCmd); !errors.As(err, &exit) && err == nil {
 		t.Error("run with nothing named passed")
-	}
-}
-
-// On a Go backend the sensors are the Go pack's — build, vet, go test -json
-// — each reading its own report; loop.sensors wins a stage it names.
-func TestTheSensorsComeFromTheLanguagePack(t *testing.T) {
-	cfg := &config.GofiConfig{Backend: &config.Backend{Language: config.LanguageGo, Path: "backend"},
-		Test: config.DefaultTestSection(config.LanguageGo, "backend")}
-	got, err := sensorCommands(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got["build"].Run != "go -C backend build ./..." || got["test"].Run != "go -C backend test -json ./..." ||
-		got["test"].Format != pack.FormatGoTestJSON || got["static"].Run != "go -C backend vet ./..." {
-		t.Errorf("sensors = %+v", got)
-	}
-	cfg.Loop = &config.Loop{Sensors: map[string]config.Sensor{"build": {Run: "make build"}}}
-	if got, _ := sensorCommands(cfg); got["build"].Run != "make build" || got["build"].Format != pack.FormatLines {
-		t.Errorf("loop.sensors did not win: %+v", got)
-	}
-}
-
-// An optional stage (S7) names a tool that writes a report — a security
-// scan in SARIF —, and a format no sensor reads is refused.
-func TestAnOptionalStageNamesItsReport(t *testing.T) {
-	cfg := &config.GofiConfig{Backend: &config.Backend{Language: config.LanguageGo, Path: "backend"},
-		Test: config.DefaultTestSection(config.LanguageGo, "backend")}
-	cfg.Loop = &config.Loop{Sensors: map[string]config.Sensor{
-		"security": {Run: "horusec start -p {src} -o sarif -O out.sarif", Format: pack.FormatSARIF, Report: "out.sarif"}}}
-	got, err := sensorCommands(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c := got["security"]; c.Run != "horusec start -p backend -o sarif -O out.sarif" || c.Format != pack.FormatSARIF || c.Report != "out.sarif" {
-		t.Errorf("security = %+v", c)
-	}
-	if _, set := got["coverage"]; set {
-		t.Error("coverage has a command though none was named")
-	}
-	cfg.Loop.Sensors["coverage"] = config.Sensor{Run: "make cover", Format: "cobertura"}
-	if _, err := sensorCommands(cfg); err == nil || !strings.Contains(err.Error(), "loop.sensors.coverage") {
-		t.Errorf("err = %v", err)
-	}
-}
-
-// The agents of a run call the gofi that supervises it, first on their PATH.
-func TestTheAgentsCallTheGofiThatSupervisesThem(t *testing.T) {
-	t.Setenv("PATH", "/usr/bin")
-	agentsCallThisGofi()
-	agentsCallThisGofi()
-	exe, _ := os.Executable()
-	exe, _ = filepath.EvalSymlinks(exe)
-	want := filepath.Dir(exe) + string(os.PathListSeparator) + "/usr/bin"
-	if os.Getenv("PATH") != want {
-		t.Errorf("PATH = %q, want %q", os.Getenv("PATH"), want)
 	}
 }
 

@@ -9,20 +9,21 @@ import (
 	"github.com/joaoprofile/gofi/cli/internal/graph/workspace"
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
 	"github.com/joaoprofile/gofi/cli/internal/layout"
+	"github.com/joaoprofile/gofi/cli/internal/surface"
 )
 
 // graphOptions turns the project's configuration into a workspace build.
 func graphOptions(cfg *config.GofiConfig, root string) workspace.Options {
 	opt := workspace.Options{
 		Root:     root,
-		Language: backendLang(cfg),
+		Language: surface.BackendLanguage(cfg),
 		Deep:     cfg.Graph.UseDeep(),
 		Exclude:  cfg.Graph.Excludes(),
 		Update:   true,
-		SDKKey:   readInstalledSDKSha(root, backendLang(cfg)),
+		SDKKey:   readInstalledSDKSha(root, surface.BackendLanguage(cfg)),
 		// A project that declares no backend has no tree in the project's own
 		// language to scan; its graph is the front end.
-		SkipProject: backendLang(cfg) == "",
+		SkipProject: surface.BackendLanguage(cfg) == "",
 	}
 	if cfg.Backend != nil {
 		opt.SrcDir = cfg.Backend.Path
@@ -55,26 +56,16 @@ func graphSurfaces(cfg *config.GofiConfig) []workspace.Surface {
 // extractor runs — it is recorded in the graph and nothing more.
 const surfaceLang = graph.LangTypeScript
 
-// graphEnabled reports whether this project keeps a graph. A project with no
-// backend still gets one when it declares a UI surface: an Angular repository
-// is a code base like any other.
-func graphEnabled(cfg *config.GofiConfig) bool {
-	if cfg == nil || !cfg.Graph.On() {
-		return false
-	}
-	return backendLang(cfg) != "" || len(graphSurfaces(cfg)) > 0
-}
-
 // buildGraphQuietly is the `gofi init` and `gofi update` path: best effort, one
 // line of output, never fatal. A project scaffold must not fail because a
 // derived file could not be produced — `gofi index code` says why later.
 func buildGraphQuietly(ctx context.Context, cfg *config.GofiConfig, root string) string {
-	if !graphEnabled(cfg) {
+	if !surface.HasGraph(cfg) {
 		return ""
 	}
 	// An update run on a project from an older release must not rebuild beside
 	// the old layout: the extractors it needs are still there.
-	if m, err := layout.Migrate(root, backendLang(cfg)); err == nil && !m.Empty() {
+	if m, err := layout.Migrate(root, surface.BackendLanguage(cfg)); err == nil && !m.Empty() {
 		_ = ensureGofiIgnored(root)
 	}
 	opt := graphOptions(cfg, root)

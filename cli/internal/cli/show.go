@@ -10,6 +10,7 @@ import (
 
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
 	"github.com/joaoprofile/gofi/cli/internal/retrieval"
+	"github.com/joaoprofile/gofi/cli/internal/surface"
 )
 
 func newShowCmd() *cobra.Command {
@@ -127,7 +128,7 @@ func openEngine() (*retrieval.Engine, error) {
 	}
 	language := ""
 	if cfg, _, err := loadProjectConfig(); err == nil {
-		language = backendLanguage(cfg)
+		language = surface.BackendLanguage(cfg)
 	}
 	if err := ensureDocsIndex(root, language); err != nil {
 		return nil, err

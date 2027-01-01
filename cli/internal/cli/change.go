@@ -12,6 +12,7 @@ import (
 
 	"github.com/joaoprofile/gofi/cli/internal/contract"
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
+	"github.com/joaoprofile/gofi/cli/internal/surface"
 )
 
 func newChangeCmd() *cobra.Command {
@@ -51,6 +52,12 @@ cancelar-pedido-enviado. It must be new — no open or archived change has it.
 --no-design declares design: n/a in the proposal and writes no design, for a
 change that touches no code.
 
+--surface says what the change touches — backend, web, mobile, infra — and is
+written to the proposal's superficies; in a project with a screen and another
+surface that holds code, a change is not approved without it. With web or mobile among them, the design gets
+its Interface section: the screens, their states, the design system's
+components and the API each one consumes.
+
 When the first --context has no spec yet, the change is its genesis: it is
 written in the context's own folder — specs/<ctx>/proposal.md, deltas/<ctx>.md,
 design.md —, with no changes/<id>/ around it, and its id is the context's name
@@ -65,6 +72,7 @@ The folder is a skeleton: the proposal, deltas and design are then written,
 checked (gofi spec check <id>) and approved (gofi change approve <id>).`,
 		Example: `gofi change new criar-pedidos --context pedidos
 gofi change new adicionar-rate-limit --context pedidos --context clientes
+gofi change new listar-pedidos --context pedidos --surface backend,web
 gofi change new signup --context signup --context user
 gofi change new remover-desconto-manual --context pedidos --no-design`,
 		Args: cobra.ExactArgs(1),
@@ -86,9 +94,14 @@ gofi change new remover-desconto-manual --context pedidos --no-design`,
 				}
 			}
 			noGenesis, _ := cmd.Flags().GetBool("no-genesis")
+			surfaces, _ := cmd.Flags().GetStringSlice("surface")
+			// A project of one surface has nothing to choose.
+			if project := surface.Names(cfg); len(surfaces) == 0 && len(project) == 1 {
+				surfaces = project
+			}
 			nc := contract.NewChange{
-				ID: args[0], Contexts: contexts, Language: backendLanguage(cfg),
-				NoDesign: noDesign, NoGenesis: noGenesis, Date: time.Now().Format("2006-01-02"),
+				ID: args[0], Contexts: contexts, Language: surface.BackendLanguage(cfg),
+				NoDesign: noDesign, NoGenesis: noGenesis, Surfaces: surfaces, Date: time.Now().Format("2006-01-02"),
 			}
 			id, dir := nc.Placed(root)
 			written, err := contract.Create(root, nc)
@@ -115,6 +128,7 @@ gofi change new remover-desconto-manual --context pedidos --no-design`,
 	cmd.Flags().StringArray("context", nil, i18n.T("cmd.change.flag.context"))
 	cmd.Flags().Bool("no-design", false, i18n.T("cmd.change.flag.no_design"))
 	cmd.Flags().Bool("no-genesis", false, i18n.T("cmd.change.flag.no_genesis"))
+	cmd.Flags().StringSlice("surface", nil, i18n.T("cmd.change.flag.surface"))
 	return cmd
 }
 
@@ -269,6 +283,10 @@ func approveDocsTo(out io.Writer, root string, all, docs []contract.Doc) error {
 			fmt.Fprintf(out, "  %s %s: %s\n", i18n.T("index.check.error"), f.Path, f.Message)
 			blocked++
 		}
+	}
+	for _, f := range surface.Blocking(root, all, docs) {
+		fmt.Fprintf(out, "  %s %s: %s\n", i18n.T("index.check.error"), f.Path, f.Message)
+		blocked++
 	}
 	if blocked > 0 {
 		return &ExitCodeError{Code: 1, Err: errors.New(i18n.T("spec.approve.refused", blocked))}

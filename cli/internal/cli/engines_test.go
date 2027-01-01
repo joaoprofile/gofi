@@ -80,7 +80,7 @@ func TestARolesGrantHoldsOnCodexAndCopilot(t *testing.T) {
 	if sandbox != "read-only" {
 		t.Errorf("audit sandbox = %q", sandbox)
 	}
-	want := `mcp_servers.gofi.enabled_tools=["find", "show", "path", "impact", "index_status", "index", "verdict_write"]`
+	want := `mcp_servers.gofi.enabled_tools=["find", "show", "path", "impact", "index", "verdict_write"]`
 	if !slices.Contains(config, want) || !slices.Contains(config, `mcp_servers.gofi.command="gofi"`) {
 		t.Errorf("audit config = %v", config)
 	}

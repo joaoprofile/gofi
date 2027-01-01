@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/joaoprofile/gofi/cli/internal/delivery"
 	"github.com/joaoprofile/gofi/cli/internal/loop"
 )
 
@@ -43,9 +44,8 @@ func TestRunAllDeliversInOrderAndSkipsWhatDependsOnAFailure(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var started []string
-	orig := startChange
-	t.Cleanup(func() { startChange = orig })
-	startChange = func(_ context.Context, root string, j job, _ allOpts, _ io.Writer) (*loop.State, error) {
+	t.Cleanup(func() { runPorts.Start = nil })
+	runPorts.Start = func(_ context.Context, root string, j delivery.Job, _ delivery.BatchOptions, _ io.Writer) (*loop.State, error) {
 		change, run := j.Change, j.Run
 		mu.Lock()
 		started = append(started, change)
@@ -95,10 +95,9 @@ func TestRunAllStopsStartingWhenTheBudgetIsSpent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	orig := startChange
-	t.Cleanup(func() { startChange = orig })
+	t.Cleanup(func() { runPorts.Start = nil })
 	var budgets []float64
-	startChange = func(_ context.Context, root string, j job, _ allOpts, _ io.Writer) (*loop.State, error) {
+	runPorts.Start = func(_ context.Context, root string, j delivery.Job, _ delivery.BatchOptions, _ io.Writer) (*loop.State, error) {
 		change, run := j.Change, j.Run
 		budgets = append(budgets, j.Budget)
 		s := &loop.State{Schema: loop.StateSchema, Run: run, Change: change, Outcome: "accepted", CostUSD: 1.2}
@@ -133,11 +132,10 @@ func TestRunAllResumesABatch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	orig := startChange
-	t.Cleanup(func() { startChange = orig })
+	t.Cleanup(func() { runPorts.Start = nil })
 	var mu sync.Mutex
 	first := map[string]string{}
-	startChange = func(_ context.Context, root string, j job, _ allOpts, _ io.Writer) (*loop.State, error) {
+	runPorts.Start = func(_ context.Context, root string, j delivery.Job, _ delivery.BatchOptions, _ io.Writer) (*loop.State, error) {
 		mu.Lock()
 		first[j.Change] = j.Run
 		mu.Unlock()
@@ -172,8 +170,8 @@ func TestRunAllResumesABatch(t *testing.T) {
 		t.Fatalf("no batch to resume (%q):\n%s", id, out)
 	}
 
-	var jobs []job
-	startChange = func(_ context.Context, root string, j job, _ allOpts, _ io.Writer) (*loop.State, error) {
+	var jobs []delivery.Job
+	runPorts.Start = func(_ context.Context, root string, j delivery.Job, _ delivery.BatchOptions, _ io.Writer) (*loop.State, error) {
 		mu.Lock()
 		jobs = append(jobs, j)
 		mu.Unlock()
@@ -184,7 +182,7 @@ func TestRunAllResumesABatch(t *testing.T) {
 		return s, loop.SaveState(root, s)
 	}
 	out = run("--all", "--resume", id)
-	got := map[string]job{}
+	got := map[string]delivery.Job{}
 	for _, j := range jobs {
 		got[j.Change] = j
 	}
@@ -226,11 +224,10 @@ func TestRunAllStopsTheRunsUnderWayWhenTogetherTheySpendTheBudget(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
-	orig := startChange
-	t.Cleanup(func() { startChange = orig })
+	t.Cleanup(func() { runPorts.Start = nil })
 	var mu sync.Mutex
 	var started []string
-	startChange = func(ctx context.Context, root string, j job, _ allOpts, _ io.Writer) (*loop.State, error) {
+	runPorts.Start = func(ctx context.Context, root string, j delivery.Job, _ delivery.BatchOptions, _ io.Writer) (*loop.State, error) {
 		mu.Lock()
 		started = append(started, j.Change)
 		mu.Unlock()

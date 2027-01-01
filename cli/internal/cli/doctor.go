@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/joaoprofile/gofi/cli/internal/surface"
+
 	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -58,7 +60,7 @@ func runDoctor() error {
 	if cfg != nil && cfg.Sources.Institutional != "" {
 		checks = append(checks, checkInstitutionalFreshness(cfg))
 	}
-	if graphEnabled(cfg) {
+	if surface.HasGraph(cfg) {
 		root := projectRootFromCfg(cfg)
 		h := projectHost()
 		if h.ID == host.ClaudeCode.ID {

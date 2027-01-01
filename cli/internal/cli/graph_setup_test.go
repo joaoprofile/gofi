@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/joaoprofile/gofi/cli/internal/surface"
+
 	"github.com/joaoprofile/gofi/cli/internal/config"
 	"github.com/joaoprofile/gofi/cli/internal/graph"
 	"github.com/joaoprofile/gofi/cli/internal/graph/model"
@@ -81,7 +83,7 @@ func TestGraphSkippedWithNothingToScan(t *testing.T) {
 	cfg, root := goProject(t)
 	cfg.Backend = nil
 
-	if graphEnabled(cfg) {
+	if surface.HasGraph(cfg) {
 		t.Fatal("a project with no declared area claims a graph")
 	}
 	if note := buildGraphQuietly(t.Context(), cfg, root); note != "" {
@@ -99,7 +101,7 @@ func TestGraphForAFrontOnlyProject(t *testing.T) {
 	writeFile(t, filepath.Join(root, "web", "src", "app.component.ts"),
 		"import { Component } from '@angular/core';\n\n@Component({ selector: 'app-root' })\nexport class AppComponent {}\n")
 
-	if !graphEnabled(cfg) {
+	if !surface.HasGraph(cfg) {
 		t.Fatal("a front-only project was denied a graph")
 	}
 	// The project scope would scan the root for Go and write an empty graph

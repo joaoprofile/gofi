@@ -42,8 +42,8 @@ func committedChangeProject(t *testing.T, build string) string {
 	}
 	root := configuredProject(t)
 	t.Chdir(root)
-	runPorts.regenerate = func(context.Context, string) error { return nil }
-	t.Cleanup(func() { runPorts.open, runPorts.regenerate = nil, nil })
+	runPorts.Regenerate = func(context.Context, string) error { return nil }
+	t.Cleanup(func() { runPorts.open, runPorts.Regenerate = nil, nil })
 	installRoles(t, root)
 	quietPorts(t)
 	writeFile(t, filepath.Join(root, ".gofi.yaml"), readFile(t, filepath.Join(root, ".gofi.yaml"))+"loop:\n  max_iterations: 1\n  sensors:\n    test: \"true\"\n    build: \""+build+"\"\n")

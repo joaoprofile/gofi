@@ -12,6 +12,7 @@ import (
 	"github.com/joaoprofile/gofi/cli/internal/docs"
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
 	"github.com/joaoprofile/gofi/cli/internal/layout"
+	"github.com/joaoprofile/gofi/cli/internal/stage"
 	"github.com/joaoprofile/gofi/cli/internal/verdict"
 )
 
@@ -85,7 +86,7 @@ func writeVerdict(root, context string, data []byte, run string, iter int, lens 
 	}
 	// A finding placed by line is keyed by the symbol that holds it, which
 	// stays the same as the lines above it move.
-	v.Locate(symbolAt(root))
+	v.Locate(stage.SymbolAt(root))
 	if run != "" {
 		v.Run = run
 	}

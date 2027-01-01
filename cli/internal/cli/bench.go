@@ -19,9 +19,11 @@ import (
 	"github.com/joaoprofile/gofi/cli/internal/bench"
 	"github.com/joaoprofile/gofi/cli/internal/config"
 	"github.com/joaoprofile/gofi/cli/internal/contract"
+	"github.com/joaoprofile/gofi/cli/internal/delivery"
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
 	"github.com/joaoprofile/gofi/cli/internal/learn"
 	"github.com/joaoprofile/gofi/cli/internal/loop"
+	"github.com/joaoprofile/gofi/cli/internal/surface"
 	"github.com/joaoprofile/gofi/cli/internal/verdict"
 	"github.com/joaoprofile/gofi/cli/internal/worktree"
 )
@@ -58,7 +60,7 @@ func runBench(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	lang := backendLanguage(cfg)
+	lang := surface.BackendLanguage(cfg)
 	suite, ok, err := bench.Load(lang)
 	if err != nil {
 		return err
@@ -67,6 +69,11 @@ func runBench(cmd *cobra.Command, _ []string) error {
 		return errors.New(i18n.T("bench.no_suite", lang))
 	}
 	out := cmd.OutOrStdout()
+	// A change of a screen is of the suite of a project that has one.
+	suite, left := suite.For(surface.Names(cfg))
+	if len(left) > 0 {
+		fmt.Fprintln(out, "  "+i18n.T("bench.left_out", strings.Join(left, ", ")))
+	}
 	ctx := cmd.Context()
 	id := "b-" + time.Now().Format("20060102-150405")
 	tree, err := worktree.Scratch(ctx, root, "bench-"+id)
@@ -257,7 +264,7 @@ func runBenchAudit(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	lang := backendLanguage(cfg)
+	lang := surface.BackendLanguage(cfg)
 	cases, err := bench.AuditCases(lang)
 	if err != nil {
 		return err
@@ -283,7 +290,7 @@ func runBenchAudit(cmd *cobra.Command, _ []string) error {
 		wg     sync.WaitGroup
 	)
 	for _, c := range cases {
-		for _, mode := range []string{auditLenses, auditSingle} {
+		for _, mode := range []string{delivery.AuditLenses, delivery.AuditSingle} {
 			wg.Go(func() {
 				s, err := auditCase(ctx, root, src, id, c, mode)
 				mu.Lock()
@@ -340,8 +347,8 @@ func auditCase(ctx context.Context, root, src, id string, shared *bench.AuditCas
 		}
 	}
 	args := []string{"run", c.Change, "--flow", "audit", "--gate-timeout", "0", "--no-archive"}
-	if mode == auditSingle {
-		args = append(args, "--audit", auditSingle)
+	if mode == delivery.AuditSingle {
+		args = append(args, "--audit", delivery.AuditSingle)
 	}
 	// The audit refusing the code is the point: the run's outcome is no
 	// error of the benchmark — but what it said is why, when it left no

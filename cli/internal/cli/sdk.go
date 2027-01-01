@@ -11,6 +11,7 @@ import (
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
 	"github.com/joaoprofile/gofi/cli/internal/layout"
 	"github.com/joaoprofile/gofi/cli/internal/scaffold"
+	"github.com/joaoprofile/gofi/cli/internal/surface"
 )
 
 func newUpdateSDKCmd() *cobra.Command {
@@ -57,7 +58,7 @@ func runSDKUpdate(autoConfirm, force bool) error {
 	if err != nil {
 		return fmt.Errorf("read .gofi.yaml: %w", err)
 	}
-	if backendLang(cfg) == "" {
+	if surface.BackendLanguage(cfg) == "" {
 		return errors.New("this project has no backend language — there is no SDK to update (see 'gofi update ds' for the front-end design system)")
 	}
 	t, err := sdkTarget(cfg, force)
@@ -69,7 +70,7 @@ func runSDKUpdate(autoConfirm, force bool) error {
 
 // sdkTarget plans the SDK update: the checkout, the docs and go.work.
 func sdkTarget(cfg *config.GofiConfig, force bool) (*targetPlan, error) {
-	language := backendLang(cfg)
+	language := surface.BackendLanguage(cfg)
 	agentsRef := cfg.Sources.Agents
 	sdkRef := cfg.Sources.SDK[language]
 

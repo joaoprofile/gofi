@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/joaoprofile/gofi/cli/internal/delivery"
 	"github.com/joaoprofile/gofi/cli/internal/guard"
 	"github.com/joaoprofile/gofi/cli/internal/host"
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
@@ -87,7 +88,7 @@ change is gofi run's, which dispatches the roles itself.`,
 			if found == nil {
 				return &ExitCodeError{Code: 1, Err: errors.New(i18n.T("role.not_found", args[0]))}
 			}
-			agentsCallThisGofi()
+			delivery.AgentsCallThisGofi()
 			session, err := agentEngine(cfg, root, "acceptEdits", append(append([]string{}, guard.ReadOnlyRules...), guard.WriteRules...))
 			if err != nil {
 				return err

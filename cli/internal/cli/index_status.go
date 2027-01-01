@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/joaoprofile/gofi/cli/internal/surface"
+
 	"github.com/spf13/cobra"
 
 	"github.com/joaoprofile/gofi/cli/internal/config"
@@ -112,7 +114,7 @@ func indexStatus(cfg *config.GofiConfig, root string) (IndexStatus, error) {
 		Docs:   TargetStatus{Dir: layout.DocsDir, Built: m.Docs},
 	}
 
-	if graphEnabled(cfg) {
+	if surface.HasGraph(cfg) {
 		opt := graphOptions(cfg, root)
 		if b := m.Code; b != nil && b.Options != nil {
 			opt.WithTests, opt.Exclude, opt.MaxFileKB = b.Options.WithTests, b.Options.Exclude, b.Options.MaxFileKB

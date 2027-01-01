@@ -12,13 +12,14 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/joaoprofile/gofi/cli/internal/conduct"
+	"github.com/joaoprofile/gofi/cli/internal/delivery"
 	"github.com/joaoprofile/gofi/cli/internal/engine"
 	"github.com/joaoprofile/gofi/cli/internal/guard"
 	"github.com/joaoprofile/gofi/cli/internal/host"
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
 	"github.com/joaoprofile/gofi/cli/internal/intake"
-	"github.com/joaoprofile/gofi/cli/internal/loop"
-	"github.com/joaoprofile/gofi/cli/internal/runs"
+	"github.com/joaoprofile/gofi/cli/internal/surface"
 	"github.com/joaoprofile/gofi/cli/internal/tui/flow"
 )
 
@@ -77,7 +78,7 @@ func runAsk(cmd *cobra.Command, request string) error {
 	}
 	interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
 
-	opts := intake.Options{Language: backendLanguage(cfg), CacheDir: filepath.Join(root, ".gofi", "cache", "intake")}
+	opts := intake.Options{Language: surface.BackendLanguage(cfg), CacheDir: filepath.Join(root, ".gofi", "cache", "intake")}
 	opts.Proceed, _ = cmd.Flags().GetBool("proceed")
 	if answers, _ := cmd.Flags().GetStringArray("answer"); len(answers) > 0 {
 		opts.Answers = map[string]string{}
@@ -143,11 +144,6 @@ func runAsk(cmd *cobra.Command, request string) error {
 		ok, err := flow.YesNo(i18n.T("ask.review_question", done, next), "", "", "", true)
 		return err == nil && ok
 	}
-	var rec *runs.Run
-	if len(res.Plan) > 0 {
-		// The record is for calibration; the request does not wait on it.
-		rec, _ = runs.Start(root, "ask", res)
-	}
 	elicit := func(qs []intake.Question) (map[string]string, bool) {
 		if interactive {
 			answers, err := askQuestions(context.Background(), qs)
@@ -164,9 +160,10 @@ func runAsk(cmd *cobra.Command, request string) error {
 	// change of the context, in order, through the flow of what the plan
 	// builds — the same executor gofi run is.
 	handoff := func(flowName string) (string, error) {
-		return deliverContext(context.Background(), out, root, cfg, res.Context.Name, deliverOpts{Flow: flowName, Mode: mode})
+		return newDelivery(root, cfg, out).Context(context.Background(), res.Context.Name, delivery.Options{Flow: flowName, Mode: mode})
 	}
-	return conduct(out, res, open, model, tierModel, approve, elicit, handoff, root, rec)
+	plan := conduct.New(res, conduct.Options{Root: root, Front: "ask", TierModel: tierModel})
+	return carryPlan(out, res, plan, open, model, approve, elicit, handoff)
 }
 
 // askQuestions asks each open question in the terminal: its options to pick
@@ -190,15 +187,13 @@ func askQuestions(ctx context.Context, qs []intake.Question) (map[string]string,
 	return answers, nil
 }
 
-// conduct runs the plan's contract phases in order, each a turn with its role
-// in a fresh session at its tier: a phase reads what the ones before it left
-// on disk — the spec, the context's memory, the code — never their
-// conversation. It stops for review where approve says so, sealing what the
-// person approved, and on the first phase that fails. What the plan builds is
-// handed to the loop (handoff), which implements, checks, audits and retries
-// on its own; the phases after it run when the delivery was accepted. A
-// request with no plan is sent as it is. Each phase is recorded in rec.
-func conduct(out io.Writer, res *intake.Result, open func(model string) engine.Session, sessionModel string, tierModel func(host.Tier) string, approve func(done, next string) bool, elicit func([]intake.Question) (map[string]string, bool), handoff func(flow string) (string, error), root string, rec *runs.Run) (err error) {
+// carryPlan runs the plan at a terminal, waiting for each step: every phase a
+// turn in a fresh session, a stop for review where approve says so — sealing
+// what the person approved —, and what the plan builds handed to the loop
+// (handoff), which implements, checks, audits and retries on its own. It ends
+// at the first phase that fails or delivery not accepted. A request with no
+// plan is sent as it is.
+func carryPlan(out io.Writer, res *intake.Result, plan *conduct.Plan, open func(model string) engine.Session, sessionModel string, approve func(done, next string) bool, elicit func([]intake.Question) (map[string]string, bool), handoff func(flow string) (string, error)) (err error) {
 	if len(res.Plan) == 0 {
 		s := open(sessionModel)
 		defer s.Close()
@@ -209,124 +204,65 @@ func conduct(out io.Writer, res *intake.Result, open func(model string) engine.S
 		_, err := runTurn(out, s, turn)
 		return err
 	}
-	outcome, verdict := runs.OutcomeStopped, ""
 	defer func() {
 		if err != nil {
-			outcome = runs.OutcomeFailed
+			plan.Fail()
 		}
-		if rec != nil {
-			_ = rec.Finish(outcome, verdict)
-		}
+		plan.Close()
 	}()
-	// The contract phases run as turns here; what the plan builds is the
-	// loop's (handoff), with its audit and its retries.
-	r := *res
-	r.Plan = append([]intake.Phase{}, res.Plan...)
-	// What each role's elicitation left, and the person's answers: they end
-	// the role's turn (intake.WithDecisions).
-	type decided struct {
-		e       *intake.Elicitation
-		answers map[string]string
-	}
-	decisions := map[string]decided{}
-	for i := 0; i < len(r.Plan); i++ {
-		ph := r.Plan[i]
-		// What the plan builds is delivered by the loop, with its audit: the
-		// phases that listed them one by one are the flow's now.
-		if flowName, build := loop.FlowFor(ph.Produces); build && !ph.Elicit {
+	for plan.More() {
+		if flowName, build := plan.Flow(); build {
 			if handoff == nil {
 				return errors.New(i18n.T("chat.plan.no_delivery"))
 			}
 			fmt.Fprintf(out, "\n● %s\n", i18n.T("ask.handoff", flowName))
-			got, herr := handoff(flowName)
-			if rec != nil {
-				_ = rec.Phase(runs.Phase{Role: "gofi run", Tier: string(ph.Tier), Why: flowName, OK: herr == nil && got == "accepted"})
+			plan.Handoff()
+			outcome, err := handoff(flowName)
+			accepted := plan.Delivered(flowName, outcome, 0, err)
+			if err != nil {
+				return fmt.Errorf("%s: %w", flowName, err)
 			}
-			if herr != nil {
-				return fmt.Errorf("%s: %w", flowName, herr)
-			}
-			verdict = got
-			if got != "accepted" {
-				outcome = runs.OutcomeEscalated
-				fmt.Fprintln(out, "\n  "+i18n.T("run.not_accepted", got))
+			if !accepted {
+				fmt.Fprintln(out, "\n  "+i18n.T("run.not_accepted", outcome))
 				return nil
-			}
-			for i+1 < len(r.Plan) && loop.Delivers(r.Plan[i+1].Produces) && !r.Plan[i+1].Elicit {
-				i++
 			}
 			continue
 		}
-		fmt.Fprintf(out, "\n● %s\n", i18n.T("chat.plan.phase", i+1, len(r.Plan), ph.Role, string(ph.Tier)))
-		// A raised phase runs on its tier's model, as the role; any other
-		// invokes its skill, whose own model wins for the turn.
-		model, asRole := sessionModel, false
-		if ph.AsRole() && tierModel != nil {
-			if m := tierModel(ph.Tier); m != "" {
-				model, asRole = m, true
-			}
-		}
-		turn := intake.TurnFor(&r, i, asRole)
-		if d, ok := decisions[ph.Role]; ok && !ph.Elicit {
-			turn = intake.WithDecisions(turn, d.e, d.answers)
-			delete(decisions, ph.Role)
-		}
-		if ph.ElicitFile != "" {
-			intake.ClearElicitation(root, ph.ElicitFile)
+		t := plan.Turn(true)
+		fmt.Fprintf(out, "\n● %s\n", i18n.T("chat.plan.phase", plan.At(), len(res.Plan), t.Phase.Role, string(t.Phase.Tier)))
+		model := t.Model
+		if model == "" {
+			model = sessionModel
 		}
 		s := open(model)
-		done, err := runTurn(out, s, turn)
+		done, failure := runTurn(out, s, t.Text)
 		_ = s.Close()
-		p := runs.Phase{Role: ph.Role, Tier: string(ph.Tier), Why: ph.Why, TierWhy: ph.TierWhy,
-			Seconds: done.Duration.Seconds(), CostUSD: done.CostUSD, OK: err == nil}
-		if asRole {
-			p.Model = model
-		}
+		left, err := plan.Ended(done, failure)
 		if err != nil {
-			p.Error = err.Error()
+			return fmt.Errorf("%s: %w", t.Phase.Role, err)
 		}
-		// What an elicitation left for the person: the decisions the role
-		// writes with.
-		var e *intake.Elicitation
-		if err == nil && ph.Elicit && ph.ElicitFile != "" {
-			e, err = intake.ReadElicitation(root, ph.ElicitFile)
+		if t.Phase.Elicit && left == nil {
+			fmt.Fprintln(out, "\n  "+i18n.T("ask.elicit.none", t.Phase.Role))
 		}
-		var stop bool
-		switch {
-		case err != nil:
-		case ph.Elicit && e == nil:
-			fmt.Fprintln(out, "\n  "+i18n.T("ask.elicit.none", ph.Role))
-		case e != nil:
+		if left != nil {
 			answers, ok := map[string]string{}, true
-			if qs := e.AsQuestions(); len(qs) > 0 {
-				fmt.Fprintln(out, "\n  "+i18n.T("ask.elicit.questions", len(qs), ph.Role))
+			if qs := left.AsQuestions(); len(qs) > 0 {
+				fmt.Fprintln(out, "\n  "+i18n.T("ask.elicit.questions", len(qs), t.Phase.Role))
 				if elicit != nil {
 					answers, ok = elicit(qs)
 				}
 			}
-			p.Asked = len(e.Questions)
-			for _, q := range e.Questions {
-				if strings.TrimSpace(answers[q.ID]) == "" {
-					p.Assumed++
-				}
-			}
-			decisions[ph.Role] = decided{e, answers}
-			stop = !ok
-		}
-		if rec != nil {
-			_ = rec.Phase(p)
-		}
-		if err != nil {
-			return fmt.Errorf("%s: %w", ph.Role, err)
-		}
-		if stop {
-			fmt.Fprintln(out, "\n  "+i18n.T("ask.elicit.stopped", ph.ElicitFile))
-			return nil
-		}
-		if phaseReview(&r, i) {
-			if !approve(ph.Produces, r.Plan[i+1].Role) {
+			plan.Decide(answers)
+			if !ok {
+				fmt.Fprintln(out, "\n  "+i18n.T("ask.elicit.stopped", t.Phase.ElicitFile))
 				return nil
 			}
-			sealed, err := intake.SealContract(root, &r, i)
+		}
+		if plan.Review() {
+			if !approve(t.Phase.Produces, plan.Next().Role) {
+				return nil
+			}
+			sealed, err := plan.Approve()
 			if err != nil {
 				fmt.Fprintln(out, "\n  "+err.Error())
 				return nil
@@ -336,14 +272,9 @@ func conduct(out io.Writer, res *intake.Result, open func(model string) engine.S
 			}
 		}
 	}
-	outcome = runs.OutcomeDone
+	plan.Complete()
 	fmt.Fprintln(out, "\n  "+i18n.T("chat.plan.done"))
 	return nil
-}
-
-// phaseReview is whether the plan stops for review after phase i.
-func phaseReview(r *intake.Result, i int) bool {
-	return r.Plan[i].ReviewAfter || intake.ApprovalAfter(r, i)
 }
 
 // runTurn sends one turn and prints it as it goes: the agent's text, the tools

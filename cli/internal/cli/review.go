@@ -8,10 +8,8 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -19,10 +17,7 @@ import (
 	"github.com/joaoprofile/gofi/cli/internal/config"
 	"github.com/joaoprofile/gofi/cli/internal/contract"
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
-	"github.com/joaoprofile/gofi/cli/internal/layout"
-	"github.com/joaoprofile/gofi/cli/internal/loop"
 	"github.com/joaoprofile/gofi/cli/internal/review"
-	"github.com/joaoprofile/gofi/cli/internal/role"
 )
 
 func newReviewCmd() *cobra.Command {
@@ -72,7 +67,7 @@ gofi review --context pontos`,
 				return errors.New(i18n.T("review.which"))
 			}
 			again, _ := cmd.Flags().GetBool("again")
-			r, err := reviewChange(cmd.Context(), cmd.OutOrStdout(), root, cfg, args[0], again)
+			r, err := newDelivery(root, cfg, cmd.OutOrStdout()).Review(cmd.Context(), args[0], again)
 			if err != nil {
 				return err
 			}
@@ -86,133 +81,6 @@ gofi review --context pontos`,
 	cmd.Flags().Bool("again", false, i18n.T("cmd.review.flag.again"))
 	cmd.Flags().String("context", "", i18n.T("cmd.review.flag.context"))
 	return cmd
-}
-
-// reviewChange checks a change and has the reviewer read it — or returns
-// the review kept of it as it is now. A change gofi spec check refuses is
-// not reviewed: what it says is wrong before anyone reads it.
-func reviewChange(ctx context.Context, out io.Writer, root string, cfg *config.GofiConfig, change string, again bool) (*review.Review, error) {
-	all, err := contract.Docs(root)
-	if err != nil {
-		return nil, err
-	}
-	bodies := map[string][]string{}
-	var mine []contract.Doc
-	for _, d := range all {
-		if d.Change == change {
-			mine = append(mine, d)
-			bodies[d.Path] = d.Body
-		}
-	}
-	if len(mine) == 0 {
-		return nil, errors.New(i18n.T("change.not_found", change))
-	}
-	placeholders, _ := contract.Placeholders(root)
-	blocked := 0
-	for _, d := range mine {
-		for _, f := range contract.Blocking(root, all, d, placeholders) {
-			fmt.Fprintf(out, "  %s %s: %s\n", i18n.T("index.check.error"), f.Path, f.Message)
-			blocked++
-		}
-	}
-	if blocked > 0 {
-		return nil, &ExitCodeError{Code: 1, Err: errors.New(i18n.T("spec.approve.refused", blocked))}
-	}
-	hash := review.Hash(bodies)
-	if kept, err := review.Load(root, change); err == nil && kept != nil && kept.Hash == hash && !again {
-		fmt.Fprintln(out, "  "+i18n.T("review.kept", change))
-		return kept, nil
-	}
-
-	roles, problems := role.Load(layout.RoleDirs(root)...)
-	if len(problems) > 0 {
-		return nil, errors.Join(problems...)
-	}
-	facts, err := changeFacts(cfg, root, change)
-	if err != nil {
-		return nil, err
-	}
-	choices := role.Dispatch(roles, "contract", facts)
-	if len(choices) == 0 {
-		return nil, errors.New(i18n.T("review.nobody"))
-	}
-	var rl role.Role
-	for _, r := range roles {
-		if r.Name == choices[0].Role {
-			rl = r
-		}
-	}
-	agentsCallThisGofi()
-	open, err := turnSessions(cfg, root, "")
-	if err != nil {
-		return nil, err
-	}
-	file := review.Path(root, change)
-	_ = os.Remove(file)
-	rel, _ := filepath.Rel(root, file)
-	fmt.Fprintln(out, "  "+i18n.T("review.started", change, rl.Name))
-	dir, err := changeDirOf(root, change)
-	if err != nil {
-		return nil, err
-	}
-	// The review is a turn like a run's: bounded by loop.turn_timeout and
-	// loop.turn_budget_usd, so a reviewer that loses itself ends, and says so.
-	limit, err := turnTimeout(cfg)
-	if err != nil {
-		return nil, err
-	}
-	tctx, cancel := ctx, context.CancelFunc(func() {})
-	if limit > 0 {
-		tctx, cancel = context.WithTimeout(ctx, limit)
-	}
-	defer cancel()
-	transcript := filepath.Join(filepath.Dir(file), change+".ndjson")
-	agent := &engineAgent{root: root, work: root, open: open, out: out,
-		transcript: transcript, heartbeat: reviewHeartbeat}
-	res, err := agent.Run(tctx, loop.Turn{Node: "review", Role: rl.Name, Agent: "review-" + change, Iter: 1,
-		Tier: rl.Contract.Tier, Tools: rl.Contract.Tools, BudgetUSD: loopPolicy(cfg).TurnBudgetUSD,
-		Prompt: loop.ReviewBrief(reviewBrief(change, dir, filepath.ToSlash(rel)), root, dir, rl)})
-	trel, _ := filepath.Rel(root, transcript)
-	if err != nil {
-		if errors.Is(tctx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
-			return nil, errors.New(i18n.T("review.timeout", rl.Name, limit, filepath.ToSlash(trel)))
-		}
-		return nil, fmt.Errorf("%w — %s", err, i18n.T("review.transcript", filepath.ToSlash(trel)))
-	}
-	data, err := os.ReadFile(file)
-	if err != nil {
-		return nil, fmt.Errorf("%s não gravou a revisão em %s", rl.Name, filepath.ToSlash(rel))
-	}
-	r, err := review.Parse(data)
-	if err != nil {
-		return nil, fmt.Errorf("%s gravou uma revisão que o gofi não lê: %w", rl.Name, err)
-	}
-	r.Change, r.Hash = change, hash
-	r.Cost = &review.Cost{USD: res.CostUSD, Seconds: res.Seconds}
-	if u := res.Usage; u != nil {
-		r.Cost.Input, r.Cost.Output, r.Cost.CacheRead, r.Cost.CacheWrite = u.Input, u.Output, u.CacheRead, u.CacheWrite
-	}
-	if err := review.Save(root, r); err != nil {
-		return nil, err
-	}
-	fmt.Fprintln(out, "  "+i18n.T("review.cost", res.CostUSD, time.Duration(res.Seconds*float64(time.Second)).Round(time.Second)))
-	if res.Usage != nil {
-		fmt.Fprintln(out, "  "+i18n.T("review.tokens", r.Cost.Input, r.Cost.Output, r.Cost.CacheRead, r.Cost.CacheWrite))
-	}
-	return r, nil
-}
-
-// reviewHeartbeat is how long a review goes without an event before it says
-// it is still reading.
-var reviewHeartbeat = 20 * time.Second
-
-// reviewBrief is the reviewer's turn: the change, not yet approved, and the
-// one file the turn writes.
-func reviewBrief(change, dir, file string) string {
-	return fmt.Sprintf("Revise a mudança `%s` antes da aprovação — a proposta, os deltas e o design em `%s/`. A pessoa ainda não a aprovou: o que você achar é o que ela corrige antes de aprovar.\n\n"+
-		"Grave os achados em `%s`, exatamente neste formato — `severity` blocker, major ou minor; `kind` ambiguidade, contradição, não testável, lacuna ou escopo; sem achado, `findings` vazio:\n\n```json\n%s\n```\n\n"+
-		"É a única escrita deste turno: não edite a mudança, a spec nem o código.\n",
-		change, dir, file, review.Example)
 }
 
 func printReview(out io.Writer, r *review.Review) {
@@ -249,7 +117,7 @@ func contractGate(cmd *cobra.Command, root string, cfg *config.GofiConfig, chang
 		return nil // an unknown change is said by the delivery; a sealed one runs
 	}
 	out := cmd.OutOrStdout()
-	r, err := reviewChange(cmd.Context(), out, root, cfg, change, false)
+	r, err := newDelivery(root, cfg, out).Review(cmd.Context(), change, false)
 	if err != nil {
 		return err
 	}
@@ -297,7 +165,7 @@ func chatReview(root string, cfg *config.GofiConfig) func(context.Context, strin
 			if c.Sealed || !slices.Contains(c.Contexts, ctxName) {
 				continue
 			}
-			r, err := reviewChange(ctx, live, root, cfg, c.ID, false)
+			r, err := newDelivery(root, cfg, live).Review(ctx, c.ID, false)
 			live.Flush()
 			if err != nil {
 				return nil, 0, err
@@ -311,15 +179,6 @@ func chatReview(root string, cfg *config.GofiConfig) func(context.Context, strin
 		}
 		return strings.Split(text, "\n"), blocking, nil
 	}
-}
-
-// changeDirOf is the folder of an open change, as a turn is told where to
-// read it.
-func changeDirOf(root, change string) (string, error) {
-	if dir, ok := contract.FindChange(root, change); ok {
-		return dir, nil
-	}
-	return "", errors.New(i18n.T("change.not_found", change))
 }
 
 // lineWriter hands each complete line written to it to emit.

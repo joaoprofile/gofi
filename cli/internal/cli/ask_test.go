@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/joaoprofile/gofi/cli/internal/conduct"
 	"github.com/joaoprofile/gofi/cli/internal/engine"
 	"github.com/joaoprofile/gofi/cli/internal/host"
 	"github.com/joaoprofile/gofi/cli/internal/intake"
@@ -64,14 +65,24 @@ func askPlan(raiseEng bool) *intake.Result {
 
 func tiers(t host.Tier) string { return "m-" + string(t) }
 
+// carryTest carries a plan out with a recorder for its sessions; the plan is
+// on record when it has a root to be recorded in.
+func carryTest(res *intake.Result, root string, s *askSession, approve func(done, next string) bool, elicit func([]intake.Question) (map[string]string, bool), handoff func(string) (string, error)) error {
+	o := conduct.Options{Root: root, TierModel: tiers}
+	if root != "" {
+		o.Front = "ask"
+	}
+	return carryPlan(&bytes.Buffer{}, res, conduct.New(res, o), s.open, "session", approve, elicit, handoff)
+}
+
 // A review stop that is not approved ends the run after the spec.
 func TestConductStopsForReview(t *testing.T) {
 	s := &askSession{}
 	var stops []string
-	err := conduct(&bytes.Buffer{}, askPlan(false), s.open, "session", tiers, func(done, next string) bool {
+	err := carryTest(askPlan(false), "", s, func(done, next string) bool {
 		stops = append(stops, done+"→"+next)
 		return false
-	}, nil, nil, "", nil)
+	}, nil, nil)
 	if err != nil || len(s.sent) != 1 || len(stops) != 1 || stops[0] != "spec→gofi-eng" {
 		t.Errorf("err=%v sent=%d stops=%v", err, len(s.sent), stops)
 	}
@@ -79,7 +90,7 @@ func TestConductStopsForReview(t *testing.T) {
 
 func TestConductStopsOnAFailedPhase(t *testing.T) {
 	s := &askSession{fail: 1}
-	err := conduct(&bytes.Buffer{}, askPlan(false), s.open, "session", tiers, func(string, string) bool { return true }, nil, nil, "", nil)
+	err := carryTest(askPlan(false), "", s, func(string, string) bool { return true }, nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "gofi-spec") || len(s.sent) != 1 {
 		t.Errorf("err=%v sent=%d", err, len(s.sent))
 	}
@@ -87,7 +98,7 @@ func TestConductStopsOnAFailedPhase(t *testing.T) {
 
 func TestConductSendsARequestWithNoPlanAsItIs(t *testing.T) {
 	s := &askSession{}
-	if err := conduct(&bytes.Buffer{}, &intake.Result{Request: "oi"}, s.open, "session", nil, nil, nil, nil, "", nil); err != nil {
+	if err := carryTest(&intake.Result{Request: "oi"}, "", s, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.sent) != 1 || s.sent[0] != "oi" {
@@ -141,9 +152,7 @@ func TestConductAsksWhatTheElicitationLeft(t *testing.T) {
 		asked = qs
 		return map[string]string{"list": "simples"}, true
 	}
-	res := elicitPlan()
-	rec, _ := runs.Start(root, "ask", res)
-	if err := conduct(&bytes.Buffer{}, res, s.open, "session", tiers, func(string, string) bool { return true }, elicit, nil, root, rec); err != nil {
+	if err := carryTest(elicitPlan(), root, s, func(string, string) bool { return true }, elicit, nil); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(s.opened, ",") != "m-standard,session" {
@@ -158,8 +167,12 @@ func TestConductAsksWhatTheElicitationLeft(t *testing.T) {
 			t.Errorf("spec turn lacks %q:\n%s", want, spec)
 		}
 	}
-	got, _ := runs.Load(rec.Path())
-	if got.Phases[0].Asked != 2 || got.Phases[0].Assumed != 1 {
+	kept, _ := filepath.Glob(filepath.Join(root, runs.Dir, "*.json"))
+	if len(kept) != 1 {
+		t.Fatalf("records = %v", kept)
+	}
+	got, _ := runs.Load(kept[0])
+	if got.Outcome != runs.OutcomeDone || got.Phases[0].Asked != 2 || got.Phases[0].Assumed != 1 {
 		t.Errorf("run phase = %+v", got.Phases[0])
 	}
 }
@@ -169,7 +182,7 @@ func TestConductStopsForTheElicitationsAnswers(t *testing.T) {
 	root := t.TempDir()
 	s := &askSession{onSend: writesElicitation(root)}
 	stop := func([]intake.Question) (map[string]string, bool) { return nil, false }
-	if err := conduct(&bytes.Buffer{}, elicitPlan(), s.open, "session", tiers, func(string, string) bool { return true }, stop, nil, root, nil); err != nil {
+	if err := carryTest(elicitPlan(), root, s, func(string, string) bool { return true }, stop, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.sent) != 1 {
@@ -186,7 +199,7 @@ func TestConductHandsTheDeliveryToTheLoop(t *testing.T) {
 	plan.Plan = append(plan.Plan, intake.Phase{Role: "gofi-doc", Produces: "docs", Tier: host.Light, Base: host.Light})
 	var flows []string
 	handoff := func(flow string) (string, error) { flows = append(flows, flow); return "accepted", nil }
-	if err := conduct(&bytes.Buffer{}, plan, s.open, "session", tiers, func(string, string) bool { return true }, nil, handoff, "", nil); err != nil {
+	if err := carryTest(plan, "", s, func(string, string) bool { return true }, nil, handoff); err != nil {
 		t.Fatal(err)
 	}
 	if len(flows) != 1 || flows[0] != "delivery" {
@@ -203,7 +216,7 @@ func TestConductHandsTheDeliveryToTheLoop(t *testing.T) {
 	// A delivery that is not accepted ends the plan there.
 	s = &askSession{}
 	refused := func(string) (string, error) { return "impasse", nil }
-	if err := conduct(&bytes.Buffer{}, plan, s.open, "session", tiers, func(string, string) bool { return true }, nil, refused, "", nil); err != nil {
+	if err := carryTest(plan, "", s, func(string, string) bool { return true }, nil, refused); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.sent) != 1 {

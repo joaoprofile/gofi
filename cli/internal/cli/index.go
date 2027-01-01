@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -21,7 +22,8 @@ import (
 	"github.com/joaoprofile/gofi/cli/internal/layout"
 	"github.com/joaoprofile/gofi/cli/internal/retrieval"
 	"github.com/joaoprofile/gofi/cli/internal/sdkdoc"
-	"os"
+	"github.com/joaoprofile/gofi/cli/internal/stage"
+	"github.com/joaoprofile/gofi/cli/internal/surface"
 )
 
 // Index targets: the code graph and the document index. With no target both
@@ -111,7 +113,7 @@ func runIndex(cmd *cobra.Command, args []string) error {
 	if note := removeLegacyHooks(root); note != "" {
 		fmt.Fprintln(out, note)
 	}
-	if err := migrateLayout(root, backendLanguage(cfg), out); err != nil {
+	if err := migrateLayout(root, surface.BackendLanguage(cfg), out); err != nil {
 		return err
 	}
 	if target != indexDocs {
@@ -126,7 +128,7 @@ func runIndex(cmd *cobra.Command, args []string) error {
 		if baseline, _ := cmd.Flags().GetString("baseline"); baseline != "" {
 			diffOut, _ := cmd.Flags().GetString("diff")
 			change, _ := cmd.Flags().GetString("change")
-			if err := graphCheck(out, cfg, root, baseline, diffOut, report, change); err != nil {
+			if err := stage.CheckGraph(out, cfg, root, baseline, diffOut, report, change); err != nil {
 				return err
 			}
 		}
@@ -140,7 +142,7 @@ func runIndex(cmd *cobra.Command, args []string) error {
 }
 
 func indexCodeGraph(cmd *cobra.Command, cfg *config.GofiConfig, root string) error {
-	if !graphEnabled(cfg) {
+	if !surface.HasGraph(cfg) {
 		fmt.Fprintln(cmd.OutOrStdout(), i18n.T("index.code.disabled"))
 		return nil
 	}
@@ -195,7 +197,7 @@ func indexCodeGraph(cmd *cobra.Command, cfg *config.GofiConfig, root string) err
 }
 
 func indexDocuments(cmd *cobra.Command, cfg *config.GofiConfig, root string) error {
-	b := &docs.Builder{Root: root, WithCode: true, Language: backendLanguage(cfg)}
+	b := &docs.Builder{Root: root, WithCode: true, Language: surface.BackendLanguage(cfg)}
 	idx, g, drift, err := b.Build()
 	if err != nil {
 		return err
@@ -318,7 +320,7 @@ func runIndexCheck(cmd *cobra.Command, _ []string) error {
 	if questions, err := docs.ReadGolden(root); err == nil && len(questions) > 0 {
 		language := ""
 		if cfg, _, err := loadProjectConfig(); err == nil {
-			language = backendLanguage(cfg)
+			language = surface.BackendLanguage(cfg)
 		}
 		engine, err := retrieval.Open(root, language)
 		if err != nil {

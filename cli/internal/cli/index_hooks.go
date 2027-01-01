@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/joaoprofile/gofi/cli/internal/surface"
+
 	"github.com/spf13/cobra"
 
 	"github.com/joaoprofile/gofi/cli/internal/config"
@@ -112,5 +114,5 @@ func installIndexHooks(root string) ([]githooks.Result, error) {
 // wantsIndexHooks reports whether a project asks for the hooks: a graph to
 // keep, and graph.hooks not turned off.
 func wantsIndexHooks(cfg *config.GofiConfig) bool {
-	return graphEnabled(cfg) && cfg.Graph.HooksOn()
+	return surface.HasGraph(cfg) && cfg.Graph.HooksOn()
 }

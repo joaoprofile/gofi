@@ -16,6 +16,7 @@ import (
 	"github.com/joaoprofile/gofi/cli/internal/i18n"
 	"github.com/joaoprofile/gofi/cli/internal/intake"
 	"github.com/joaoprofile/gofi/cli/internal/leancall"
+	"github.com/joaoprofile/gofi/cli/internal/surface"
 )
 
 func newIntakeCmd() *cobra.Command {
@@ -76,7 +77,7 @@ gofi intake "altere as regras" --proceed`,
 			}
 			noModel, _ := cmd.Flags().GetBool("no-model")
 			if cfg, _, err := loadProjectConfig(); err == nil {
-				opts.Language = backendLanguage(cfg)
+				opts.Language = surface.BackendLanguage(cfg)
 				if !noModel {
 					opts.Model = lightModelFor(cfg)
 				}
