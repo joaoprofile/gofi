@@ -1,3 +1,6 @@
+# Infra local: banco, cache, mensageria, observabilidade e SonarQube.
+#   docker compose up -d
+# Para ter os serviços da AWS, use docker-compose.aws.yml. Ver README.md.
 services:
   # 1. OpenTelemetry Collector
   otel-collector:
@@ -112,6 +115,7 @@ services:
       - "3000:3000"
     volumes:
       - grafana-storage:/var/lib/grafana
+      - ./grafana-datasources.yaml:/etc/grafana/provisioning/datasources/gofi.yaml:ro
     restart: unless-stopped
     depends_on:
       prometheus:
@@ -177,8 +181,8 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      # auto-create OFF: os tópicos são criados explicitamente pelo kafka-init com
-      # o partition count da topologia (auto-create geraria 1 partição — gargalo).
+      # auto-create OFF: o kafka-init cria os tópicos com o número de partições
+      # certo (auto-create geraria 1 partição, um gargalo).
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_LOG_DIRS: /var/lib/kafka/data
     volumes:
@@ -191,9 +195,8 @@ services:
       start_period: 30s
     restart: unless-stopped
 
-  # Kafka topic bootstrap — cria os tópicos com a topologia de
-  # specs/topologia/spec-topologia-kafka.md. Dev = single broker → RF=1
-  # (prod usa RF=3 / minISR=2). Partitions e retention seguem a spec.
+  # Cria os tópicos do projeto: nome:partições, separados por espaço. Dev tem um
+  # broker só, então a replicação é 1. Troque KAFKA_TOPICS pelos do seu projeto.
   kafka-init:
     container_name: service-kafka-init
     image: confluentinc/cp-kafka:7.9.0
@@ -201,18 +204,16 @@ services:
       kafka:
         condition: service_healthy
     restart: "no"
+    environment:
+      KAFKA_TOPICS: ${KAFKA_TOPICS:-orders:8 orders-dlq:4}
     entrypoint: >
       bash -c "
       set -e;
       B=kafka:29092;
-      create() { kafka-topics --bootstrap-server $$B --create --if-not-exists --topic $$1 --partitions $$2 --replication-factor 1 --config cleanup.policy=delete --config retention.ms=$$3 --config max.message.bytes=1048576 --config compression.type=producer; };
-      echo '== criando topicos marketplace.* (topologia spec / RF=1 dev) ==';
-      create marketplace.sync 32 604800000;
-      create marketplace.lifecycle 8 2592000000;
-      create marketplace.sync.dlq 8 2592000000;
-      create marketplace.lifecycle.dlq 4 5184000000;
-      echo '== topicos criados ==';
-      kafka-topics --bootstrap-server $$B --list | grep marketplace;
+      for t in $$KAFKA_TOPICS; do
+      kafka-topics --bootstrap-server $$B --create --if-not-exists --topic $${t%%:*} --partitions $${t##*:} --replication-factor 1 --config retention.ms=604800000;
+      done;
+      kafka-topics --bootstrap-server $$B --list;
       "
 
   # Kafka UI
@@ -252,7 +253,7 @@ services:
     ports:
       - "6379:6379"
 
- sonarqube:
+  sonarqube:
     container_name: service-sonarqube
     image: sonarqube:community
     ports:
@@ -270,7 +271,7 @@ services:
       retries: 10
       start_period: 60s
     restart: unless-stopped
-    
+
 volumes:
   sonarqube_data:
   sonarqube_extensions:

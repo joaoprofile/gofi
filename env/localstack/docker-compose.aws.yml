@@ -1,0 +1,94 @@
+# AWS local: a aplicação fala com a LocalStack como falaria com a AWS, e sobe ao
+# lado o que a LocalStack não oferece ou o que se quiser observar.
+#   docker compose -f docker-compose.aws.yml up -d
+#   docker compose -f docker-compose.aws.yml --profile obs --profile kafka up -d
+# Os serviços comuns são os mesmos de docker-compose.yml. Ver README.md.
+services:
+  # Sobe sem conta: a 4.14.0 é fixa porque as versões seguintes exigem token.
+  # Com licença, defina LOCALSTACK_IMAGE e LOCALSTACK_AUTH_TOKEN.
+  localstack:
+    container_name: service-localstack
+    image: ${LOCALSTACK_IMAGE:-localstack/localstack:4.14.0}
+    # O script da pasta vira gancho de inicialização: roda a cada subida, porque
+    # os recursos não sobrevivem a um reinício.
+    entrypoint:
+      - bash
+      - -c
+      - install -D -m 755 /aws-init.sh /etc/localstack/init/ready.d/aws-init.sh && exec docker-entrypoint.sh
+    ports:
+      - "127.0.0.1:4566:4566"
+      - "127.0.0.1:4510-4559:4510-4559"
+    environment:
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
+      AWS_DEFAULT_REGION: ${AWS_REGION:-sa-east-1}
+      MAIN_CONTAINER_NAME: service-localstack
+    volumes:
+      - ./aws-init.sh:/aws-init.sh:ro
+      - localstack-data:/var/lib/localstack
+      # As funções Lambda rodam em containers que a LocalStack cria. Isso dá a ela
+      # o controle do Docker da máquina: sem Lambda, remova a linha.
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      # Pronta quando o aws-init.sh terminou, não só quando a porta abre.
+      test: ["CMD-SHELL", "curl -sf http://localhost:4566/_localstack/init/ready | grep -q SUCCESSFUL"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+    restart: unless-stopped
+
+  # No lugar de RDS e ElastiCache, que a imagem gratuita não tem.
+  postgres:
+    extends: { file: docker-compose.yml, service: postgres }
+  redis:
+    extends: { file: docker-compose.yml, service: redis }
+
+  # --profile kafka: no lugar do MSK.
+  kafka:
+    extends: { file: docker-compose.yml, service: kafka }
+    profiles: [kafka]
+  kafka-init:
+    extends: { file: docker-compose.yml, service: kafka-init }
+    profiles: [kafka]
+  kafka-ui:
+    extends: { file: docker-compose.yml, service: kafka-ui }
+    profiles: [kafka]
+
+  # --profile obs: OpenTelemetry, Tempo, Loki, Prometheus e Grafana. O MinIO
+  # guarda os dados de Tempo e Loki, que na LocalStack se perderiam.
+  otel-collector:
+    extends: { file: docker-compose.yml, service: otel-collector }
+    profiles: [obs]
+  tempo:
+    extends: { file: docker-compose.yml, service: tempo }
+    profiles: [obs]
+  tempo-ready:
+    extends: { file: docker-compose.yml, service: tempo-ready }
+    profiles: [obs]
+  prometheus:
+    extends: { file: docker-compose.yml, service: prometheus }
+    profiles: [obs]
+  loki:
+    extends: { file: docker-compose.yml, service: loki }
+    profiles: [obs]
+  loki-ready:
+    extends: { file: docker-compose.yml, service: loki-ready }
+    profiles: [obs]
+  grafana:
+    extends: { file: docker-compose.yml, service: grafana }
+    profiles: [obs]
+  minio:
+    extends: { file: docker-compose.yml, service: minio }
+    profiles: [obs]
+  createbuckets:
+    extends: { file: docker-compose.yml, service: createbuckets }
+    profiles: [obs]
+
+volumes:
+  localstack-data:
+  postgres-data:
+  grafana-storage:
+  minio-data:
+  tempo-data:
+  loki-data:
+  kafka-data:
