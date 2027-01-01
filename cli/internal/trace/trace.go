@@ -144,13 +144,26 @@ type Source struct {
 // Matrix lines up the requirements of the sources with the marks: each
 // requirement with what implements it — a mark on it or on one of its
 // scenarios —, each scenario with what tests it.
+//
+// A mark that names no context, in a file no context's folder holds — the
+// composition root, a screen outside a feature's folder —, is of the context
+// traced when the sources are of one alone: it can be of no other.
 func Matrix(sources []Source, marks []Mark) []Row {
+	only := ""
+	for i, src := range sources {
+		if i > 0 && src.Context != only {
+			only = ""
+			break
+		}
+		only = src.Context
+	}
+	of := func(m Mark, ctx string) bool { return m.Context == ctx || m.Context == "" && only == ctx }
 	var rows []Row
 	for _, src := range sources {
 		for _, r := range src.Requirements {
 			req := Row{Context: src.Context, ID: r.ID, Title: r.Title, Doc: src.Doc, Line: r.Line, Marks: []Mark{}}
 			for _, m := range marks {
-				if m.Kind == Implements && m.Context == src.Context && (m.ID == r.ID || docs.Parent(m.ID) == r.ID) {
+				if m.Kind == Implements && of(m, src.Context) && (m.ID == r.ID || docs.Parent(m.ID) == r.ID) {
 					req.Marks = append(req.Marks, m)
 				}
 			}
@@ -158,7 +171,7 @@ func Matrix(sources []Source, marks []Mark) []Row {
 			for _, s := range r.Scenarios {
 				row := Row{Context: src.Context, ID: s.ID, Title: s.Title, Scenario: true, Doc: src.Doc, Line: s.Line, Marks: []Mark{}}
 				for _, m := range marks {
-					if m.Kind == Tests && m.Context == src.Context && m.ID == s.ID {
+					if m.Kind == Tests && of(m, src.Context) && m.ID == s.ID {
 						row.Marks = append(row.Marks, m)
 					}
 				}

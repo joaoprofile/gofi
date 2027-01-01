@@ -53,3 +53,17 @@ func TestTheMatrixLinesUpRequirementsCodeAndTests(t *testing.T) {
 		t.Errorf("gaps = %v", gaps)
 	}
 }
+
+// A mark that names no context, in a file no context's folder holds, is of
+// the context traced when there is one alone; with two, it is of neither.
+func TestAnUnplacedMarkIsOfTheOnlyContextTraced(t *testing.T) {
+	reqs := []docs.Requirement{{ID: "REQ-01", Title: "a", Scenarios: []docs.Scenario{{ID: "REQ-01.1"}}}}
+	marks := []Mark{{Kind: Implements, ID: "REQ-01", File: "backend/app/main.go"}, {Kind: Tests, ID: "REQ-01.1", File: "backend/app/main_test.go"}}
+	if gaps := Gaps(Matrix([]Source{{Context: "pontos", Requirements: reqs}}, marks)); len(gaps) != 0 {
+		t.Errorf("one context: gaps = %+v", gaps)
+	}
+	two := []Source{{Context: "pontos", Requirements: reqs}, {Context: "faturas", Requirements: reqs}}
+	if gaps := Gaps(Matrix(two, marks)); len(gaps) != 4 {
+		t.Errorf("two contexts: %d gaps, want every row", len(gaps))
+	}
+}
