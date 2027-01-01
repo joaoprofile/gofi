@@ -70,6 +70,15 @@ type Tree struct {
 	// write them again from the code they both changed.
 	Derived    func(path string) bool
 	Regenerate func(ctx context.Context, dir string) error
+	// Recheck says whether the branch, on the base as it is, is good to
+	// land: two changes each green alone may break the base together (0004,
+	// O10). Nil, it lands with no check.
+	Recheck func(ctx context.Context) error
+	// OnMoved hears the files either side changed when the branch goes on a
+	// base that moved since it was checked — before the rebase, to keep it: a
+	// landing cut after the rebase, taken up again, finds a branch that looks
+	// as if its base never moved.
+	OnMoved func(files []string)
 	// share are the project's own ignored folders linked too — the
 	// dependencies a build needs, node_modules — besides gofi's.
 	share []string
@@ -241,6 +250,37 @@ func Ready(ctx context.Context, root, change string) error {
 	return nil
 }
 
+// CommitChanges has git hold the folders of these changes as they are on disk,
+// so a run in a worktree starts from the contract the person approved: one
+// commit on the current branch, of those folders alone — what else is edited
+// or staged stays as it was. It reports whether there was anything to commit;
+// a project in no repository has nothing, and Prepare says so.
+func CommitChanges(ctx context.Context, root, message string, changes ...string) (bool, error) {
+	if _, err := git(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
+		return false, nil
+	}
+	var dirs []string
+	for _, c := range changes {
+		if dir, ok := contract.FindChange(root, c); ok {
+			dirs = append(dirs, dir)
+		}
+	}
+	if len(dirs) == 0 {
+		return false, nil
+	}
+	out, err := git(ctx, root, append([]string{"status", "--porcelain", "--untracked-files=all", "--"}, dirs...)...)
+	if err != nil || out == "" {
+		return false, err
+	}
+	if _, err := git(ctx, root, append([]string{"add", "-A", "--"}, dirs...)...); err != nil {
+		return false, err
+	}
+	if _, err := git(ctx, root, append([]string{"commit", "--quiet", "--only", "-m", message, "--"}, dirs...)...); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // Commit records what the run changed on its branch, the derived files
 // written again first so the commit holds the index of its own code. Nothing
 // to commit is not an error: a change can be accepted with no file touched.
@@ -275,12 +315,17 @@ var (
 	// another run landed first, and this one rebases again.
 	ErrRaced    = errors.New("the base branch moved while landing")
 	ErrConflict = errors.New("the change conflicts with the base branch")
+	// ErrBroken is a branch that applies to the base and no longer passes on
+	// it.
+	ErrBroken = errors.New("the change does not pass on the base branch as it is now")
 )
 
 // Land rebases the branch on the base branch and fast-forwards the base to
 // it. It refuses while the project's tree has uncommitted changes to tracked
 // files or is on another branch — the person's work is never touched — and a
-// rebase that conflicts is undone, the branch left as it was.
+// rebase that conflicts is undone, the branch left as it was. What a base that
+// moved may have broken is checked (Recheck) between the rebase and the
+// landing.
 func (t *Tree) Land(ctx context.Context) error {
 	if head, _ := git(ctx, t.Root, "symbolic-ref", "--quiet", "--short", "HEAD"); head != t.Base {
 		return ErrMoved
@@ -288,14 +333,39 @@ func (t *Tree) Land(ctx context.Context) error {
 	if err := t.cleanBase(ctx); err != nil {
 		return err
 	}
+	forked := func() string { at, _ := git(ctx, t.Dir, "merge-base", t.Base, t.Branch); return at }
+	from := forked()
+	head, _ := git(ctx, t.Dir, "rev-parse", t.Base)
+	t.moved(ctx, from, head)
 	if err := t.rebase(ctx); err != nil {
 		_, _ = git(ctx, t.Dir, "rebase", "--abort")
 		return fmt.Errorf("%w: %v", ErrConflict, err)
+	}
+	// The base may have moved once more while the branch was replayed.
+	t.moved(ctx, head, forked())
+	if t.Recheck != nil {
+		if err := t.Recheck(ctx); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return fmt.Errorf("%w: %v", ErrBroken, err)
+		}
 	}
 	if _, err := git(ctx, t.Root, "merge", "--quiet", "--ff-only", t.Branch); err != nil {
 		return fmt.Errorf("%w: %v", ErrRaced, err)
 	}
 	return nil
+}
+
+// moved tells OnMoved what the base changed between two commits, and what
+// the branch does, when they are not the same one.
+func (t *Tree) moved(ctx context.Context, from, to string) {
+	if t.OnMoved == nil || from == "" || to == "" || from == to {
+		return
+	}
+	theirs, _ := git(ctx, t.Dir, "diff", "--name-only", from, to)
+	mine, _ := git(ctx, t.Dir, "diff", "--name-only", t.Base+"..."+t.Branch)
+	t.OnMoved(append(strings.Fields(theirs), strings.Fields(mine)...))
 }
 
 // cleanBase refuses a base with the person's work in its tree. Derived files
@@ -555,4 +625,18 @@ func copyFile(src, dst string, mode fs.FileMode) error {
 		return err
 	}
 	return os.WriteFile(dst, b, mode.Perm())
+}
+
+// Committed is a file as dir's head has it, path relative to dir: nil when
+// the head does not have the file. ok is false when there is no commit to
+// read.
+func Committed(ctx context.Context, dir, path string) (content []byte, ok bool) {
+	if _, err := git(ctx, dir, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
+		return nil, false
+	}
+	out, err := git(ctx, dir, "show", "HEAD:./"+path)
+	if err != nil {
+		return nil, true
+	}
+	return []byte(out), true
 }

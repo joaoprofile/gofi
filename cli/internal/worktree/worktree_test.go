@@ -472,3 +472,38 @@ func TestAMovedBaseSaysWhatMayConflict(t *testing.T) {
 		t.Errorf("commits %d, overlap %v", n, overlap)
 	}
 }
+
+// The approved changes are committed for the run that starts from git: their
+// folders alone, as they are on disk. What else the person edited or staged
+// stays as it was, in no commit of gofi's.
+func TestOnlyTheApprovedFoldersAreCommitted(t *testing.T) {
+	ctx := context.Background()
+	root := project(t)
+	write(t, filepath.Join(root, "specs/pedidos/changes/a/proposal.md"), "a, approved\n")
+	write(t, filepath.Join(root, "specs/pedidos/changes/a/deltas/pedidos.md"), "new\n")
+	write(t, filepath.Join(root, "specs/pedidos/changes/b/proposal.md"), "b, a draft\n")
+	write(t, filepath.Join(root, "app.txt"), "staged by the person\n")
+	run(t, root, "add", "app.txt")
+	done, err := CommitChanges(ctx, root, "docs(specs): approve a", "a")
+	if err != nil || !done {
+		t.Fatalf("done %v, %v", done, err)
+	}
+	if got := run(t, root, "show", "--name-only", "--format=%s"); got != "docs(specs): approve a\n\nspecs/pedidos/changes/a/deltas/pedidos.md\nspecs/pedidos/changes/a/proposal.md" {
+		t.Errorf("commit:\n%s", got)
+	}
+	if got := run(t, root, "diff", "--cached", "--name-only"); got != "app.txt" {
+		t.Errorf("staged: %q", got)
+	}
+	if got := run(t, root, "diff", "--name-only"); got != "specs/pedidos/changes/b/proposal.md" {
+		t.Errorf("the draft: %q", got)
+	}
+	if _, err := Prepare(ctx, root, "r-1", "a"); err != nil {
+		t.Errorf("the run cannot start: %v", err)
+	}
+	if done, err := CommitChanges(ctx, root, "again", "a"); err != nil || done {
+		t.Errorf("nothing to commit: done %v, %v", done, err)
+	}
+	if done, err := CommitChanges(ctx, t.TempDir(), "m", "a"); err != nil || done {
+		t.Errorf("no repository: done %v, %v", done, err)
+	}
+}
