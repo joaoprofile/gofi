@@ -1,6 +1,6 @@
 # netx
 
-`import "github.com/joaoprofile/gofi-sdk-go/netx"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/netx"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -79,9 +79,11 @@ type TLSConfig struct {
 	ClientCAFile string
 
 	// ClientAuth defaults to tls.RequireAndVerifyClientCert when ClientCAFile
-	// is set, tls.NoClientCert otherwise. With mTLS required, probes must
-	// present a client certificate too; kubelet httpGet probes cannot, so use
-	// tcpSocket/exec probes or a separate plain listener for them.
+	// is set, tls.NoClientCert otherwise. With a ClientCAFile, the modes that
+	// do not verify (RequestClientCert, RequireAnyClientCert) are an error.
+	// With mTLS required, probes must present a client certificate too; kubelet
+	// httpGet probes cannot, so use tcpSocket/exec probes or a separate plain
+	// listener for them.
 	ClientAuth tls.ClientAuthType
 }
 ```

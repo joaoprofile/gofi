@@ -1,6 +1,6 @@
 # sqln/driver
 
-`import "github.com/joaoprofile/gofi-sdk-go/sqln/driver"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/sqln/driver"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -67,6 +67,18 @@ const (
 
 Boolean Check Operators
 Boolean check operators do not require a bound value.
+
+```go
+const (
+	BareTrue  = "__bare_true__"
+	BareFalse = "__bare_false__"
+)
+```
+
+Bare Boolean Operators — internal sentinels used by the criteria True/False predicates.
+Never emitted verbatim: the builder writes the column alone (True) or negated (False),
+the only boolean form the planner matches against a partial index such as
+WHERE active. Kept out of AllowedOperators, so dynamic filters cannot use them.
 
 ```go
 const (
@@ -266,6 +278,19 @@ type FullTextDialect interface {
 
 FullTextDialect is implemented by dialects with full-text search.
 
+## driver.KeyPaginationDialect
+
+```go
+type KeyPaginationDialect interface {
+	BuildKeyPagination(query, keyQuery, keyColumn, order string, limit uint16, offset uint64) string
+}
+```
+
+KeyPaginationDialect is implemented by dialects that page by key in one
+statement: keyQuery, ordered and cut to the page, picks the keys, and query
+is read only for the rows whose keyColumn holds one of them, in the same
+order. keyColumn names a column of query's output.
+
 ## driver.LikeWildcards
 
 ```go
@@ -276,6 +301,18 @@ type LikeWildcards interface {
 
 LikeWildcards is implemented by dialects whose LIKE has wildcard
 characters besides % and _, such as SQL Server's [...] classes.
+
+## driver.ScopedSuggestDialect
+
+```go
+type ScopedSuggestDialect interface {
+	// ScopedTextCandidates is TextCandidates over the entries of scope only.
+	ScopedTextCandidates(idx *TextIndex, scope, key string, bind func(any) string) string
+}
+```
+
+ScopedSuggestDialect is implemented by dialects whose lexicon keeps the
+words of each Scope apart.
 
 ## driver.TextCheck
 
@@ -300,6 +337,7 @@ for the index to be usable, e.g. a server setting the index depends on.
 type TextColumn struct {
 	Name   string
 	Weight TextWeight
+	Code   bool // identifier: the document also holds its pieces (PostgreSQL)
 }
 ```
 
@@ -327,6 +365,11 @@ type TextIndex struct {
 	MinTokenSize int    // MySQL: innodb_ft_min_token_size the index was built with
 	Concurrently bool   // build without blocking writes (PostgreSQL)
 	Suggest      bool   // keep a lexicon of the indexed words for spelling suggestions
+	// PrefixLexemes: the document also holds the unstemmed words, which
+	// prefix terms match (PostgreSQL); set only for a stemming language.
+	PrefixLexemes bool
+	// Scope: plain columns indexed before the document (PostgreSQL btree_gin).
+	Scope []string
 }
 ```
 
@@ -342,7 +385,8 @@ func (idx *TextIndex) LexiconTable() string
 ```
 
 LexiconTable is the table of the indexed words of idx (Suggest), next to
-the indexed table: term (the folded word, key), word, ndoc (rows holding it).
+the indexed table: term (the folded word, key), word, ndoc (rows holding it)
+and, with Scope, scope: the key holds one lexicon per combination of values.
 
 ### TextIndex.WeightGroups
 
@@ -402,6 +446,10 @@ type TextTerm struct {
 	Words  []string // lower-case letters and digits only
 	Prefix bool     // matches words starting with the (single) word
 	Negate bool     // excludes rows containing the term
+	// Whole, on a Prefix term, also matches the whole word by its stem. Only
+	// a dialect matching prefixes on unstemmed words renders it apart
+	// (PostgreSQL with PrefixLexemes); elsewhere the prefix already does.
+	Whole bool
 	// Near, for two words, matches them at most Near positions apart, in
 	// either order, instead of as an exact phrase.
 	Near int

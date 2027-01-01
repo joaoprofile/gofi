@@ -1,6 +1,6 @@
 # iam/provider/oidc
 
-`import "github.com/joaoprofile/gofi-sdk-go/iam/provider/oidc"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/iam/provider/oidc"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -13,8 +13,14 @@ Supports PKCE (RFC 7636 S256), id_token validation via JWKS, and automatic disco
 var ErrInsecureEndpoint = jwks.ErrInsecureEndpoint
 ```
 
-ErrInsecureEndpoint is returned for a token or JWKS endpoint that is not
+ErrInsecureEndpoint is returned for an issuer, token or JWKS endpoint that is not
 https (plain http is accepted only on loopback, for tests).
+
+```go
+var ErrMissingSubject = errors.New("iam/oidc: id_token without a sub")
+```
+
+ErrMissingSubject is returned for an id_token whose sub is missing or not a string.
 
 ```go
 var ErrRedirectURIMismatch = errors.New("iam/oidc: redirect_uri does not match the configured RedirectURI")
@@ -26,7 +32,7 @@ ErrRedirectURIMismatch is returned when the redirect URI differs from Config.Red
 
 ```go
 type Config struct {
-	// IssuerURL is the base URL of the provider.
+	// IssuerURL is the base URL of the provider; https, or http on loopback.
 	// The discovery document is fetched from IssuerURL + "/.well-known/openid-configuration".
 	IssuerURL string
 

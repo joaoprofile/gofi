@@ -1,4 +1,4 @@
-# Referência de API do SDK — SDK gofi/v0.2.18 (c5413b9)
+# Referência de API do SDK — SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 > Procure um símbolo com `gofi find --in sdk "<nome>"` ou abra o pacote com `gofi show`.
@@ -42,6 +42,7 @@
 | `github.com/joaoprofile/gofi-sdk-go/iam/config` | `iam-config.md` |  |
 | `github.com/joaoprofile/gofi-sdk-go/iam/core` | `iam-core.md` |  |
 | `github.com/joaoprofile/gofi-sdk-go/iam/middleware` | `iam-middleware.md` |  |
+| `github.com/joaoprofile/gofi-sdk-go/iam/middleware/grpcauth` | `iam-middleware-grpcauth.md` | Package grpcauth holds the gRPC auth interceptors. |
 | `github.com/joaoprofile/gofi-sdk-go/iam/port` | `iam-port.md` |  |
 | `github.com/joaoprofile/gofi-sdk-go/iam/provider/bcrypt` | `iam-provider-bcrypt.md` | Package bcrypt provides password hashing utilities for use in UserPort implementations. |
 | `github.com/joaoprofile/gofi-sdk-go/iam/provider/google` | `iam-provider-google.md` | Package google implements IDPAuthPort for Google OAuth2/OIDC. |

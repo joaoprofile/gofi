@@ -1,6 +1,6 @@
 # iam/provider/jwks
 
-`import "github.com/joaoprofile/gofi-sdk-go/iam/provider/jwks"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/iam/provider/jwks"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -24,6 +24,14 @@ const MaxBody = 1 << 20
 ```
 
 MaxBody caps a JWKS response.
+
+```go
+const MaxRSABits = 8192
+```
+
+MaxRSABits is the limit crypto/tls uses. The cost of a verification grows with
+the square of the size and cannot be cancelled: a publisher with a 262144-bit
+key would burn seconds of CPU per token.
 
 ```go
 const MinRSABits = 2048
@@ -102,7 +110,8 @@ func (c *Cache) GetKey(ctx context.Context, client *http.Client, jwksURL, kid st
 ```
 
 GetKey returns the key for kid (an empty kid matches the first key),
-fetching the set when it is stale or the kid is unknown.
+fetching the set when it is stale or the kid is unknown. A stale key is still
+returned while the refetch is slow or failing.
 
 ### Cache.Refresh
 

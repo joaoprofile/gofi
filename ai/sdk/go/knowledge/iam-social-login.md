@@ -1,7 +1,7 @@
 ---
 name: iam-social-login
 description: Login social com o iam — Google, Microsoft Entra e OIDC genérico; state + PKCE em cookie temporário, callback, vínculo de identidade externa e abertura da sessão
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [iam, IDP, OAuth, OIDC, Google, Microsoft, Entra, PKCE, state, IDPInitFlow, IDPHandleCallback, IDPSelectTenant, FindOrCreateByExternalIdentity]
 ---
 
@@ -16,15 +16,17 @@ Pré-requisito: `iam.md` (ports, sessão, entrega token/cookie). Referência:
 |---|---|---|
 | Google | `OAUTH_GOOGLE_CLIENT_ID`, `OAUTH_GOOGLE_CLIENT_SECRET`, `OAUTH_GOOGLE_REDIRECT_URI` — o componente registra sozinho | `"google"` |
 | Microsoft Entra | `Configure`: `c.IDPs = append(c.IDPs, iamconfig.IDPConfig{Provider: "microsoft", ClientID: …, ClientSecret: …, RedirectURI: …})` | `"microsoft"` |
-| OIDC genérico | `Configure`: `iamconfig.IDPConfig{Provider: "oidc", IssuerURL: …, ClientID: …, ClientSecret: …, RedirectURI: …, Scopes: …}` (`IssuerURL` obrigatório) | `"oidc"` |
+| OIDC genérico | `Configure`: `iamconfig.IDPConfig{Provider: "oidc", IssuerURL: …, ClientID: …, ClientSecret: …, RedirectURI: …, Scopes: …}` (`IssuerURL` obrigatório, `https`, e só neste provedor) | `"oidc"` |
 
 - `IDPConfig.Provider` aceita só `google`, `microsoft`, `oidc` — outro valor
   falha no `Build` (`unknown IDP provider`).
+- **Sem restrição, qualquer conta do provedor entra.** No `IDPConfig`:
+  `HostedDomain` (Google, um domínio Workspace); `TenantID` (Microsoft:
+  `"common"` é o default; `"organizations"`, `"consumers"` ou o id do
+  diretório) e `AllowedTenants`. Campo que o provedor não honra falha no `Build`.
+  O Google de `OAUTH_GOOGLE_*` já está em `c.IDPs` quando o `Configure` roda.
 - Opções que o `IDPConfig` não carrega exigem montar o port e usar `iam.New` +
   `iamc.FromService`:
-  - `google.Config.HostedDomain` — restringe a um domínio Workspace (`google.ErrHostedDomainMismatch`);
-  - `microsoft.Config.TenantID` (`"common"` é o default; `"organizations"`,
-    `"consumers"` ou o id do diretório) e `AllowedTenants`;
   - `oidc.Config.ValidateClaims`/`ValidateIssuer`/`AuthParams`, ou **mais de um** OIDC (`oidc.New(name, cfg)`).
 
   ```go

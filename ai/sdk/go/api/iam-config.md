@@ -1,6 +1,6 @@
 # iam/config
 
-`import "github.com/joaoprofile/gofi-sdk-go/iam/config"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/iam/config"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -59,7 +59,7 @@ type DefaultConfig struct {
 	JWTPreviousSecret string
 
 	// Session provider.
-	RedisAddr     string // empty string selects in-memory with TTL
+	RedisAddr     string // host:port; empty selects in-memory with TTL
 	RedisPassword string
 	RedisTLS      bool
 
@@ -94,18 +94,30 @@ Selects Redis if RedisAddr is configured, otherwise uses in-memory with TTL.
 
 ```go
 type IDPConfig struct {
-	Provider     string // "google", "github", "microsoft", "oidc"
+	Provider     string // "google", "microsoft", "oidc"
 	ClientID     string
 	ClientSecret string
 	RedirectURI  string
 
-	// Required for the generic oidc provider.
+	// IssuerURL is required for the generic oidc provider and only valid there.
 	IssuerURL string
-	Scopes    []string
+	// Scopes beyond openid, email and profile.
+	Scopes []string
+
+	// TenantID restricts a microsoft login to one Entra tenant, "organizations" or
+	// "consumers"; empty accepts any Microsoft account ("common").
+	TenantID string
+	// AllowedTenants restricts a microsoft login to these tenant IDs (tid claim).
+	AllowedTenants []string
+	// HostedDomain restricts a google login to one Workspace domain; empty accepts
+	// any Google account.
+	HostedDomain string
 }
 ```
 
-IDPConfig configures an external identity provider in DefaultConfig.
+IDPConfig configures an external identity provider in DefaultConfig. A field
+the provider cannot honour is an error, never ignored: a restriction that does
+nothing lets anyone log in.
 
 ## config.SecurityConfig
 

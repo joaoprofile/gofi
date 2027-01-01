@@ -1,6 +1,6 @@
 # netx/grpcx
 
-`import "github.com/joaoprofile/gofi-sdk-go/netx/grpcx"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/netx/grpcx"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -54,6 +54,8 @@ Client defaults applied when the matching ClientConfig field is <= 0.
 const (
 	DefaultMaxMsgSize        = 4 << 20 // 4 MiB, gRPC's own receive default
 	DefaultConnectionTimeout = 10 * time.Second
+	// DefaultMaxConcurrentStreams is the HTTP/2 limit net/http servers use.
+	DefaultMaxConcurrentStreams = 250
 	// DefaultShutdownTimeout stays below Kubernetes' default 30s grace period.
 	DefaultShutdownTimeout = 25 * time.Second
 	// DefaultDrainDelay lets endpoints observe NOT_SERVING before the
@@ -135,10 +137,12 @@ func Status(err error) error
 ```
 
 Status converts err into a gRPC status error. A status error passes
-through; context cancellation and deadline map to Canceled and
-DeadlineExceeded; an AppError becomes CodeOf(kind) with its message and an
-ErrorInfo detail carrying its code and kind, never its cause; any other
-error becomes Internal with a generic message. A nil err returns nil.
+through; a wrapped one keeps its code but not the text around it, and its
+own message only when grpcx wrote it from an AppError; context cancellation
+and deadline map to Canceled and DeadlineExceeded; an AppError becomes
+CodeOf(kind) with its message and an ErrorInfo detail carrying its code and
+kind, never its cause; any other error becomes Internal with a generic
+message. A nil err returns nil.
 
 ## grpcx.AuthConfig
 
@@ -146,9 +150,10 @@ error becomes Internal with a generic message. A nil err returns nil.
 type AuthConfig struct {
 	// Validate checks the token from the "authorization: Bearer" metadata.
 	Validate TokenValidator
-	// PublicMethods are full-method prefixes served without a token
-	// ("/pkg.Service/Method" or "/pkg.Service/"). Health checks are always
-	// public; reflection is public only when listed here.
+	// PublicMethods are the full methods served without a token
+	// ("/pkg.Service/Method", matched exactly). An entry ending in "/" or "."
+	// covers a whole service ("/pkg.Service/") or package ("/pkg."). Health
+	// checks are always public; reflection is public only when listed here.
 	PublicMethods []string
 }
 ```
@@ -330,7 +335,8 @@ type ServerConfig struct {
 	MaxRecvMsgSize int
 	MaxSendMsgSize int
 
-	// MaxConcurrentStreams bounds the streams per connection (0 = gRPC default).
+	// MaxConcurrentStreams bounds the streams per connection
+	// (0 = DefaultMaxConcurrentStreams; gRPC itself has no limit).
 	MaxConcurrentStreams uint32
 
 	// ConnectionTimeout bounds the connection handshake (TLS included).

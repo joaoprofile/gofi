@@ -1,7 +1,7 @@
 ---
 name: layer-model
 description: Resumo da camada model em Go — entidade com tags db/json, DTOs com Validate, filtro de listagem, FilterMapping, Value Objects e as armadilhas do mapper
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [camada, model, entity, dto, query_dto, tags db, tags json, validate, form, FilterMapping, value object, Aggregate]
 ---
 

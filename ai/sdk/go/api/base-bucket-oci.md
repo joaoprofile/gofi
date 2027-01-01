@@ -1,6 +1,6 @@
 # base/bucket/oci
 
-`import "github.com/joaoprofile/gofi-sdk-go/base/bucket/oci"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/base/bucket/oci"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -65,7 +65,8 @@ func (s *Store) Delete(ctx context.Context, key string) error
 ```
 
 Delete removes an object. It is idempotent: a missing key is treated as a
-successful delete, matching the abstraction's contract.
+successful delete, matching the abstraction's contract. A missing bucket,
+which is also what OCI answers without permission on it, is an error.
 
 ### Store.Get
 

@@ -1,7 +1,7 @@
 ---
 name: layer-service
 description: Resumo da camada service em Go — errors.go com errs.Register*, retorno errs.AppError, validação antes de I/O, not-found por FindByID, split CRUD/Auth e quando criar application
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [camada, service, errs, AppError, Register, Wrap, WithDetails, Validate, not-found, split, auth, application, mock]
 ---
 

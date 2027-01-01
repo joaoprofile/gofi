@@ -1,6 +1,6 @@
 # sqln/mapping
 
-`import "github.com/joaoprofile/gofi-sdk-go/sqln/mapping"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/sqln/mapping"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -46,7 +46,9 @@ func GetUnique[T any](rows *sql.Rows) (*T, error)
 ```
 
 GetUnique scans the first row into a *T with the same rules as GetContentList.
-Returns (nil, nil) when there are no rows.
+Returns (nil, nil) when there are no rows. It closes rows, which reads the
+statement to its end: an error after the first row (a constraint checked at
+the end of INSERT … RETURNING) is returned instead of the row.
 
 ### mapping.IsSimpleType
 

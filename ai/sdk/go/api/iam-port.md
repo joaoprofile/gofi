@@ -1,8 +1,20 @@
 # iam/port
 
-`import "github.com/joaoprofile/gofi-sdk-go/iam/port"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/iam/port"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
+
+## Variáveis
+
+```go
+var ErrUnavailable = errors.New("iam: user store unavailable")
+```
+
+ErrUnavailable marks a UserPort failure that says nothing about the
+credentials (database down). FindByEmail and ValidatePassword may return it,
+wrapped or not: the login fails with that error and the attempt is not
+counted against the user. Never return it for a wrong password or an unknown
+email, or guessing becomes unlimited.
 
 ## port.AuthInput
 
@@ -170,17 +182,35 @@ IDPCallbackResult is the result of processing the callback.
 type LoginAttempt struct {
 	Email     string
 	IPAddress string
+
+	// ID is unique per attempt and the same in Allow and in the Failure, Success
+	// or Release that follows, so a throttler can reserve the attempt in Allow.
+	// The built-in login sets it only for a throttler that implements LoginReleaser.
+	ID string
 }
 ```
 
 LoginAttempt identifies a login attempt for throttling. Email is already
 normalized (trimmed, lower-case); IPAddress may be empty.
 
+## port.LoginReleaser
+
+```go
+type LoginReleaser interface {
+	Release(ctx context.Context, attempt LoginAttempt) error
+}
+```
+
+LoginReleaser is implemented by a LoginThrottler that reserves attempts in
+Allow, keyed by LoginAttempt.ID. Release gives back an attempt that ended
+without a verdict (see ErrUnavailable), neither a failure nor a success.
+
 ## port.LoginThrottler
 
 ```go
 type LoginThrottler interface {
-	// Allow returns core.ErrTooManyAttempts while the email or the IP is locked out.
+	// Allow returns core.ErrTooManyAttempts while the email or the IP is locked out
+	// or has as many attempts in progress as it has failures left.
 	Allow(ctx context.Context, attempt LoginAttempt) error
 	// Failure records a failed attempt and starts the lockout when a limit is reached.
 	Failure(ctx context.Context, attempt LoginAttempt) error
@@ -192,6 +222,11 @@ type LoginThrottler interface {
 LoginThrottler limits password guessing. The built-in login calls Allow
 before touching the user store or hashing, then Failure or Success.
 Built-in implementations: provider/redis and provider/memory.
+
+A throttler that only counts in Failure lets every request of a concurrent
+burst through. Implement LoginReleaser too, reserve the attempt in Allow and
+settle it in Failure, Success or Release. One that wraps a built-in throttler
+must forward Release, or the built-in one stops reserving.
 
 ## port.Permission
 
@@ -293,6 +328,8 @@ type SessionRevoker interface {
 
 SessionRevoker is optionally implemented by a SessionPort to rotate refresh
 tokens atomically. RevokeIfActive reports false when the session was already revoked.
+It records types.RevokeReasonRotation, and Revoke and RevokeAllForUser record
+types.RevokeReasonEnded; see types.Session.RevokeReason.
 
 ## port.TenantPort
 
@@ -373,6 +410,9 @@ type UserPort interface {
 UserPort abstracts the user repository.
 The SDK has no opinion about where users are stored.
 The implementation is the responsibility of the developer.
+
+FindByEmail and ValidatePassword errors count as failed logins unless they
+wrap ErrUnavailable.
 
 ## port.UserRevocationStore
 

@@ -1,6 +1,6 @@
 # iam/provider/bcrypt
 
-`import "github.com/joaoprofile/gofi-sdk-go/iam/provider/bcrypt"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/iam/provider/bcrypt"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -12,7 +12,7 @@ Developers use this package in their implementation of port.UserPort.ValidatePas
 ```go
 const (
 	// DefaultCost is the default bcrypt cost (12). Adjust based on available hardware.
-	// Costs below 12 are rejected in production — use MinCost only in tests.
+	// Lower costs are accepted, not rejected — use MinCost only in tests.
 	DefaultCost = 12
 	MinCost     = bcrypt.MinCost
 )

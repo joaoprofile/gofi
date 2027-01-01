@@ -1,6 +1,6 @@
 # sqln/fts
 
-`import "github.com/joaoprofile/gofi-sdk-go/sqln/fts"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/sqln/fts"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -73,6 +73,15 @@ const (
 Lexicon bounds: shorter words are not corrected nor suggested, longer
 ones do not fit the lexicon.
 
+```go
+const WholeWordLength = 6
+```
+
+WholeWordLength is the length, in characters, from which Auto also
+matches a word whole, by its stem, on an index with Spec.PrefixLexemes: a
+shorter word is more often a fragment, and stemming one cuts it to the
+stem of other words.
+
 ## Variáveis
 
 ```go
@@ -90,6 +99,9 @@ var (
 	// ErrIndexMissing reports an index absent from the database: apply the
 	// migration rendered by Migration.
 	ErrIndexMissing = errors.New("fts: full-text index missing")
+	// ErrScopeRequired reports a Suggest on an index with Spec.Scope without a
+	// usable value for every scope column: set them with Search.Scope.
+	ErrScopeRequired = errors.New("fts: suggestions need the scope of the index")
 	// ErrIndexOutdated reports an index created from a different definition:
 	// the Index changed and its migration was not applied.
 	ErrIndexOutdated = errors.New("fts: full-text index outdated")
@@ -148,7 +160,9 @@ RefreshLexicon rebuilds the lexicon of idx (Spec.Suggest) from the indexed
 columns: every word of 3 to 64 characters, keyed without accents, with the
 number of rows holding it. It reads the whole table, so run it from a job,
 after bulk loads or periodically, not per request. Both databases get the
-same lexicon: the words are split by the same rules as searches.
+same lexicon: the words are split by the same rules as searches. On an index
+with Spec.Scope the words of each scope are kept apart; rows with a NULL
+scope column, which no scoped search finds, are left out.
 
 ### fts.Statements
 
@@ -178,6 +192,14 @@ the index through the normal migration path. Existing files are replaced.
 type Column struct {
 	Name   string
 	Weight Weight
+	// Code marks an identifier (SKU, product code): besides its words, the
+	// document holds its pieces, split at punctuation and between letters
+	// and digits, so 9126 and 901 find VE901-9126 and 5653939847 finds
+	// MLB5653939847 — the parser reads those as ve901, -9126 and
+	// mlb5653939847, which a search for a later piece never matches.
+	// Searches already split the typed text at punctuation. Changing it
+	// needs a migration. MySQL cannot: rendering its migration fails.
+	Code bool
 }
 ```
 
@@ -396,6 +418,15 @@ const (
 	Prefix
 	// Phrase: the words must appear together, in order.
 	Phrase
+	// Auto reads the text as Websearch when it uses an operator: a "quote",
+	// a word starting with '-' or the upper-case word OR. Otherwise every
+	// word must match as a prefix (Prefix), words of one character dropped,
+	// since a one-letter prefix matches most of the index; nothing left is
+	// ErrEmptySearch. On an index with Spec.PrefixLexemes the prefixes match
+	// the words as written, and a word of WholeWordLength characters or more
+	// also matches whole, by its stem: "camis" finds "camisetas" but not
+	// "cama" (stem 'cam'), and "camisetas" finds "camiseta".
+	Auto
 )
 ```
 
@@ -459,7 +490,8 @@ characters are corrected; the rest of the search string is kept as typed.
 The database proposes candidates through the lexicon's similarity index
 (pg_trgm on PostgreSQL, ngram on MySQL) and the choice is the same on
 both: the highest trigram similarity, as pg_trgm computes it, of at least
-SuggestThreshold, then the most frequent word.
+SuggestThreshold, then the most frequent word. On an index with Spec.Scope
+it reads the words of s.Scope only and fails with ErrScopeRequired without it.
 
 ### Search.Index
 
@@ -504,6 +536,17 @@ func (s Search) Query() (driver.TextQuery, error)
 Query parses the search string. It fails with ErrInvalidSearch above the
 bounds and with ErrEmptySearch when no word remains.
 
+### Search.Scope
+
+```go
+func (s Search) Scope(values ...any) Search
+```
+
+Scope sets the values of the Spec.Scope columns, in that order, that
+Suggest reads the lexicon of: integers, strings, booleans or types that
+store as one (uuid.UUID). It does not filter the search itself: keep the
+equality on the scope columns in the query.
+
 ### Search.Term
 
 ```go
@@ -518,7 +561,9 @@ Term returns the search string.
 func (s Search) Value(d driver.FilterDialect) (string, error)
 ```
 
-Value renders the search string bound to the match and rank expressions of d.
+Value renders the search string bound to the match and rank expressions
+of d. On an index with Spec.PrefixLexemes, PostgreSQL binds the prefixes
+apart from the whole words, so the bound strings differ from it.
 
 ## fts.Spec
 
@@ -550,12 +595,37 @@ type Spec struct {
 	// Suggest keeps a lexicon of the indexed words (table <Name>_lex, created
 	// by the migration and filled by RefreshLexicon), from which Suggest
 	// corrects misspelled searches. Name is then limited to 58 characters.
+	// With Scope each combination of its values has a lexicon of its own, and
+	// Suggest needs them (Search.Scope): a word of one tenant is never
+	// suggested to another.
 	Suggest bool
 	// Concurrently builds the index without blocking writes (PostgreSQL
 	// CREATE INDEX CONCURRENTLY, in a migration file of its own). It needs
 	// ExpressionIndex, since StoredVector rewrites the table anyway. MySQL
 	// cannot: rendering its migration fails.
 	Concurrently bool
+	// PrefixLexemes makes prefix terms (Prefix, and the word being typed in
+	// Auto) match the words as written: PostgreSQL stems a prefix before
+	// matching it, so "camis" becomes 'cam':* and finds "Cama". The document
+	// also holds every column's unstemmed words, with the column's weight,
+	// read by the configuration gofi_<language>_prefix (_unaccent with
+	// Unaccent: the language's stopwords, no stemmer), which the migration
+	// creates and keeps on down. The vector grows to about twice its size;
+	// whole words still match the stems, and with Auto a word of
+	// WholeWordLength characters or more matches whole or as a prefix.
+	// Ignored with Simple, which does not stem. MySQL has no stemming: its
+	// index and queries do not change.
+	PrefixLexemes bool
+	// Scope lists plain columns indexed before the document, e.g.
+	// {"tenant_id"}: PostgreSQL builds GIN (tenant_id, document) through the
+	// btree_gin extension, which the migration creates and keeps on down. A
+	// common word or a prefix then reads only the entries of the searched
+	// scope instead of matching rows of every tenant before the filter. The
+	// planner uses the index only when the query filters every scope column
+	// by equality next to the match (WHERE tenant_id = $1 AND <match>).
+	// Changing it needs a migration. MySQL cannot: a FULLTEXT index holds
+	// only the searched columns, so rendering its migration fails.
+	Scope []string
 }
 ```
 

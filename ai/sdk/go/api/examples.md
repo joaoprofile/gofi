@@ -1,4 +1,4 @@
-# Exemplos executáveis do SDK — SDK gofi/v0.2.18 (c5413b9)
+# Exemplos executáveis do SDK — SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do SDK — não edite. Programas completos, compilados e testados na CI do SDK:
 > leia o código no checkout, na versão que o projeto fixou.

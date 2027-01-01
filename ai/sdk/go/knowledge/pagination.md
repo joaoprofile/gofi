@@ -1,7 +1,7 @@
 ---
 name: pagination
 description: Paginação com sqln — PageRequest 0-indexed, defaults, Page[T] JSON, sort seguro, contagem, lista simples e streaming
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [pagination, PageRequest, Page, PagedList, WithPage, NewPageRequest, sort, List, All, WithCountQuery]
 ---
 
@@ -64,6 +64,10 @@ página. Quando parte da query não muda o total mas custa por linha (ex.:
 `LeftJoinLateral` só de projeção), informe a contagem com
 `.WithCountQuery(sqlDeContagem, args...)` — usada como está, deve devolver uma
 linha com um inteiro.
+
+Muitas linhas casadas e joins só de projeção: `.WithPageKeys("id", keyQuery)`
+corta a página numa query só da chave, com os mesmos filtros e placeholders, e
+faz os joins apenas nas linhas da página (PostgreSQL).
 
 ## Armadilhas
 

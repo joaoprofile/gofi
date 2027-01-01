@@ -1,6 +1,6 @@
 # obs/metrics
 
-`import "github.com/joaoprofile/gofi-sdk-go/obs/metrics"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/obs/metrics"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -36,6 +36,10 @@ func NewFloat64Gauge(name, description, unit string) (metric.Float64Gauge, error
 ```go
 func NewFloat64Histogram(name, description, unit string) (metric.Float64Histogram, error)
 ```
+
+NewFloat64Histogram creates a histogram on the gofi meter. A histogram in
+seconds (unit "s") gets boundaries sized for seconds; any other unit keeps
+the SDK defaults.
 
 ### metrics.NewFloat64UpDownCounter
 

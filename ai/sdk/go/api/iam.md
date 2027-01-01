@@ -1,6 +1,6 @@
 # iam
 
-`import "github.com/joaoprofile/gofi-sdk-go/iam"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/iam"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -8,6 +8,16 @@ Package iam is an identity and access facade for the gofi SDK.
 
 Provides authentication (local and social), RBAC authorization, session management
 with real revocation, and multi-tenancy with zero infrastructure provider lock-in.
+
+## Variáveis
+
+```go
+var ErrInvalidRedisAddr = errors.New("iam: RedisAddr must be host:port, without scheme or credentials")
+```
+
+ErrInvalidRedisAddr is returned by NewDefault when RedisAddr is a URL or
+holds credentials; the message does not repeat it. The Redis client would
+put the address, password included, in its errors and logs.
 
 ## Funções
 

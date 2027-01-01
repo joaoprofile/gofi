@@ -1,7 +1,7 @@
 ---
 name: full-text-search
 description: Busca full-text no sqln (PostgreSQL e MySQL) — fts.MustIndex, migration gerada, criteria.Match/ByRelevance, SEARCH no filtro dinâmico, sugestão "você quis dizer", destaque seguro, política de conferência
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [full-text, fts, MustIndex, Spec, Match, ByRelevance, SelectRelevance, SelectHighlight, Highlight, Suggest, RefreshLexicon, tsvector, FULLTEXT, ErrIndexMissing, ErrEmptySearch, DATABASE_FULLTEXT_POLICY, busca]
 ---
 
@@ -38,7 +38,9 @@ var productSearch = fts.MustIndex("products", fts.Spec{
 - Campos úteis do `fts.Spec`: `Strategy` (`StoredVector` default, ou
   `ExpressionIndex` sem reescrever a tabela), `Synonyms` (grupos de
   equivalentes, só afetam query: mudar não pede migration), `Suggest`
-  (lexicon para "você quis dizer"), `MinTokenSize` (MySQL
+  (lexicon para "você quis dizer"), `Scope` (colunas de igualdade antes do
+  documento, ex.: `{"tenant_id"}`; só PostgreSQL), `Code` (acha pedaços de
+  SKU/código; só PostgreSQL), `MinTokenSize` (MySQL
   `innodb_ft_min_token_size`), `Concurrently` (PostgreSQL, exige
   `ExpressionIndex`).
 
@@ -158,7 +160,9 @@ if page.TotalElements == 0 {
 
 Só palavras positivas de 3+ caracteres são corrigidas; o resto do texto
 permanece como digitado. Com `Suggest` o nome do índice é limitado a 58
-caracteres.
+caracteres. Com `Spec.Scope` há um lexicon por escopo: passe
+`s.Scope(tenantID)`, senão `fts.ErrScopeRequired`. `Scope` não filtra a busca:
+mantenha `tenant_id = $1` na query.
 
 ## PostgreSQL × MySQL — mesma `Spec`, mesmas queries
 

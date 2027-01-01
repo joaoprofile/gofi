@@ -1,6 +1,6 @@
 # netx/httpx
 
-`import "github.com/joaoprofile/gofi-sdk-go/netx/httpx"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/netx/httpx"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -389,7 +389,9 @@ func Recoverer(next http.Handler) http.Handler
 ```
 
 Recoverer turns a handler panic into a generic 500 and logs the panic with
-the request ID, trace and stack. http.ErrAbortHandler is re-raised, so
+the request ID, trace and stack. When the response already started, the
+connection (the stream, in HTTP/2) is aborted instead, so the client sees a
+cut response and not a complete one. http.ErrAbortHandler is re-raised, so
 net/http aborts the response as intended.
 
 ### httpx.RespondError
@@ -412,6 +414,19 @@ func SecurityHeaders(next http.Handler) http.Handler
 
 SecurityHeaders sets defensive response headers against clickjacking, XSS,
 MIME sniffing and caching of API responses, plus HSTS over TLS.
+
+### httpx.StatusOf
+
+```go
+func StatusOf(err error) int
+```
+
+StatusOf returns the status code of the HTTP response behind err, or 0 when
+no response was received: network error, timeout, cancelled context,
+client-side rate limiting, or an error that did not come from an HTTP
+exchange. Unlike HttpError.Status, it never reports a status the client
+made up (503 for a network error, 408 for retries exhausted on 429, 500
+for an uncataloged error). An HttpError built by the caller keeps its Status.
 
 ### httpx.ValidateRequest
 
@@ -618,6 +633,7 @@ type HttpError struct {
 	Err     string   `json:"error"`
 	Status  int      `json:"status"`
 	Cause   []string `json:"cause"`
+	// contains filtered or unexported fields
 }
 ```
 
@@ -645,11 +661,23 @@ func ParseError(jsonStr string) (*HttpError, error)
 func (e *HttpError) Error() string
 ```
 
+### HttpError.Unwrap
+
+```go
+func (e *HttpError) Unwrap() error
+```
+
+Unwrap exposes the transport error (timeout, refused connection, cancelled
+context) so callers can tell them apart with errors.As / errors.Is.
+
 ## httpx.HttpServer
 
 ```go
 type HttpServer interface {
 	Use(middleware ...Middleware)
+	// UseAuth sets the middleware of the private routes: those added from here
+	// on, and those already added without one. A private route left without auth
+	// answers 401 and makes ListenAndServe fail.
 	UseAuth(authMiddleware Middleware)
 	AddHandlers(handlers ...RouterHandler)
 	// ListenAndServe serves until SIGINT/SIGTERM or Shutdown, then fails
@@ -946,11 +974,16 @@ type Route struct {
 func PrivateRoutes(prefix string, builders ...*RouteBuilder) []*Route
 ```
 
+PrivateRoutes builds routes that run behind the middleware set with
+HttpServer.UseAuth; without one the server refuses to start.
+
 ### httpx.PublicRoutes
 
 ```go
 func PublicRoutes(prefix string, builders ...*RouteBuilder) []*Route
 ```
+
+PublicRoutes builds routes served without authentication.
 
 ## httpx.RouteBuilder
 
@@ -1216,7 +1249,8 @@ type WSConfig struct {
 	// by Sec-Fetch-Site/Origin) except from the origins its CORS policy
 	// allows; same-origin requests and clients sending neither header pass.
 	// A route whose own policy allows AnyOrigin (never with credentials) is
-	// not checked.
+	// checked only when it is private and the request carries credentials the
+	// browser attaches on its own: cookies, a client certificate or Basic auth.
 	DisableCrossOriginProtection bool
 
 	// HSTS configures Strict-Transport-Security; it is only sent over TLS or

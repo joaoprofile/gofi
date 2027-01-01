@@ -1,7 +1,7 @@
 ---
 name: http-auth-middleware
 description: Middleware de autenticação HTTP sobre o iam — função httpx.Middleware, Bearer ou cookie de sessão, sempre IAMService.ValidateToken, claims com chave própria
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [auth, middleware, UseAuth, ValidateToken, Bearer, cookie, sessão, BFF, vault, RefreshToken, ClaimsFromContext, CrossOriginProtection, 401]
 ---
 
@@ -204,7 +204,7 @@ Handlers **não** recebem o middleware; só leem `authhandler.ClaimsFromContext(
 ## Anti-padrões
 
 ```go
-// ❌ Handlers antes de UseAuth — as rotas privadas já registradas ficam SEM auth
+// ❌ Handlers antes de UseAuth — até o SDK v0.2.x as rotas privadas já registradas ficam SEM auth
 server.Handlers(h).UseAuth(mw)
 
 // ❌ Rota que exige login declarada com PublicRoutes

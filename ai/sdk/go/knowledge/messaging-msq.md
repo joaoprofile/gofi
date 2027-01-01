@@ -1,7 +1,7 @@
 ---
 name: messaging-msq
 description: Mensageria com gofi/msq — provider por import, producer, consumer, retry/DLQ, key e consumer group, componente messaging, msq/worker e testes
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [msq, messaging, kafka, rabbitmq, sqs, nats, redis, oci-queue, producer, consumer, dead-letter, retry, consumer-group, partition-key, msqtest, worker]
 ---
 
@@ -161,7 +161,8 @@ Todo consumer criado via `msq.New`/componente passa pelo mesmo pipeline:
    exponencial com jitter a partir de `RetryBackoff` (default 1s, teto 30s).
 3. Esgotou e há `DeadLetterTopic` → publica cópia com headers
    `msq.HeaderDLQOriginalTopic` / `msq.HeaderDLQError` / `msq.HeaderDLQAttempts`
-   e **dá Ack** no original.
+   e **dá Ack** no original. Body que não é JSON vai em base64
+   (`value_encoding: base64`): atualize antes quem consome a DLQ.
 4. Esgotou **sem** DLQ → `Nack` volta ao provider, e o efeito depende do broker:
 
 | Broker | `Nack` final sem DLQ |

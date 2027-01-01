@@ -1,6 +1,6 @@
 # sqln/criteria
 
-`import "github.com/joaoprofile/gofi-sdk-go/sqln/criteria"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/sqln/criteria"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -47,6 +47,20 @@ func BuildClauseAfter(args []any, predicates []Predicate, d driver.FilterDialect
 
 BuildClauseAfter numbers placeholders after args, the parameters the
 surrounding query already binds, and returns args followed by the new ones.
+
+### criteria.BuildClauseRanked
+
+```go
+func BuildClauseRanked(args []any, predicates []Predicate, d driver.FilterDialect) (clause string, params []any, order []string, err error)
+```
+
+BuildClauseRanked is BuildClauseAfter that also returns the ORDER BY
+expressions ranking the rows by the first Match or MatchOrEqual of
+predicates, best first: an equality hit, then the relevance. They reuse
+the placeholders the match bound and add no parameter, so a count built
+from the same clause binds the same parameters. order is nil without a
+match, or when the dialect's placeholders are positional (MySQL's ?),
+which cannot be read twice.
 
 ### criteria.TextIndexes
 
@@ -205,6 +219,15 @@ func Eq(field string, value any) Predicate
 
 Eq produces field = value.
 
+### criteria.False
+
+```go
+func False(field string) Predicate
+```
+
+False produces NOT field (no bound parameter). Unlike IsFalse, the PostgreSQL
+planner matches it against a partial index declared WHERE NOT field.
+
 ### criteria.Group
 
 ```go
@@ -314,6 +337,19 @@ fails with ErrInvalidValue wrapping fts.ErrEmptySearch when no searchable
 word remains, and fts.ErrUnsupported on dialects without full-text search.
 Queries run through the sqln manager check the index exists first.
 
+### criteria.MatchOrEqual
+
+```go
+func MatchOrEqual(s fts.Search, columns []string, values []string) Predicate
+```
+
+MatchOrEqual is Match(s), also true where any of columns equals one of
+values, so a code the full-text parser splits (e.g. "AB-12/3") is still
+found, through the columns' own indexes. values bind once, as an array,
+where the dialect allows (c1 = ANY($n) OR c2 = ANY($n)), else as an IN
+list per column. When s leaves no searchable word, only the equality
+remains. columns must be column references; without values it is Match(s).
+
 ### criteria.Ne
 
 ```go
@@ -366,6 +402,16 @@ Overlaps produces field && values for an array column: true when the column
 shares at least one element with values, which must be a typed slice
 ([]int64, []string…). An empty list matches nothing. Dialects without array
 columns fail Build with ErrInvalidValue.
+
+### criteria.True
+
+```go
+func True(field string) Predicate
+```
+
+True produces the bare boolean field (no bound parameter). Unlike IsTrue, the
+PostgreSQL planner matches it against a partial index declared WHERE field.
+Same rows as IsTrue in WHERE, ON and HAVING: NULL never passes either.
 
 ### Predicate.Raw
 

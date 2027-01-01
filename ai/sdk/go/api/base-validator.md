@@ -1,6 +1,6 @@
 # base/validator
 
-`import "github.com/joaoprofile/gofi-sdk-go/base/validator"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/base/validator"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -12,11 +12,15 @@
 func IsStruct(s any) error
 ```
 
+IsStruct returns an error unless s is a struct.
+
 ### validator.IsStructP
 
 ```go
 func IsStructP(s any) error
 ```
+
+IsStructP returns an error unless s is a pointer to a struct.
 
 ## validator.FieldError
 

@@ -1,8 +1,17 @@
 # sqln/cache
 
-`import "github.com/joaoprofile/gofi-sdk-go/sqln/cache"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/sqln/cache"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
+
+## Variáveis
+
+```go
+var ErrInvalidURI = errors.New("cache: URI must be host:port, without scheme or credentials")
+```
+
+ErrInvalidURI is returned by every command when Config.URI is a URL or holds
+credentials; the message does not repeat it.
 
 ## Funções
 
@@ -140,7 +149,7 @@ one; the caller keeps ownership of the client.
 
 ```go
 type Config struct {
-	URI      string
+	URI      string // host:port, or the path of a unix socket
 	Password string
 	TLS      bool // enables TLS 1.2+ to the Redis server
 	// Prefix namespaces every key as "<Prefix>::<name>".

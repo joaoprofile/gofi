@@ -1,7 +1,7 @@
 ---
 name: mail
 description: E-mail com gofi base/mail — Mailer aberto no composition root, templates, bulk com falha por mensagem, degradação quando SMTP não está configurado
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [mail, email, smtp, template, bulk, notification, MAIL_HOST]
 ---
 
@@ -45,7 +45,7 @@ func buildMailer(env *environment.Environment) mail.Mailer {
 - Sem env do gofi: `mail.New(mail.Config{Host, Port, Username, Password, From, Encryption, Auth, ...})`.
 
 Env: `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`,
-`MAIL_FROM_NAME`, `MAIL_FROM_EMAIL`, `MAIL_ENCRYPTION` (`none|starttls|tls`),
+`MAIL_FROM_NAME`, `MAIL_FROM_EMAIL`, `MAIL_ENCRYPTION` (`none|starttls|tls`; `none` recusado em `stage`/`prod`),
 `MAIL_AUTH` (`plain|login|cram-md5|none`), `MAIL_TIMEOUT`, `MAIL_MAX_RETRIES`,
 `MAIL_POOL_SIZE`, `MAIL_HELO_DOMAIN`. Senha via `secret://…` ou `MAIL_PASSWORD_FILE`.
 

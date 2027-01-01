@@ -1,7 +1,7 @@
 ---
 name: http-server
 description: Servidor HTTP netx/httpx pelo componente httpserver — RouterHandler, rotas públicas/privadas, ordem Use → UseAuth → Handlers, middlewares já embutidos, WSConfig e limites por rota
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [httpx, netx, httpserver, RouterHandler, PublicRoutes, PrivateRoutes, UseAuth, Use, Handlers, WSConfig, CrossOriginProtection, Health, Timeouts, Cors, MaxBodyBytes, middleware]
 ---
 
@@ -49,9 +49,9 @@ server.Use(globalMW).          // 1. global
     Handlers(h1, h2, h3)       // 3. rotas — uma chamada, todos os handlers
 ```
 
-- **`UseAuth` antes de `Handlers`.** A rota captura o middleware de auth no
-  momento em que é registrada; privada registrada antes do `UseAuth` fica
-  **aberta**, sem erro nenhum.
+- **`UseAuth` antes de `Handlers`.** Rota privada sem `UseAuth` responde 401 e o
+  `ListenAndServe` falha. Até o SDK v0.2.x, registrada antes do `UseAuth` ela
+  ficava **aberta**, sem erro nenhum.
 - **`Use` antes de `Handlers`** (o roteador é chi: middleware depois de rota
   derruba o processo).
 - **Todos os handlers numa chamada de `Handlers`.** As rotas são agrupadas

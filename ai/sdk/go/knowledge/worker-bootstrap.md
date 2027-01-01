@@ -1,7 +1,7 @@
 ---
 name: worker-bootstrap
 description: Background worker (cron, ticker, listener) como gofi.Runner dono do próprio ciclo de vida — main só declara no With; Start monta dependências, Run bloqueia, Stop drena
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [worker, cron, cronjob, Runner, gofi.Runner, background, ciclo de vida, Start, Run, Stop, feature flag, multi-worker, timezone, tzdata]
 ---
 
@@ -168,7 +168,7 @@ loop)` de `gofi-orchestrator.md` § Runner basta.
 
 Job que não pode duplicar: no `Start`, `rdb, err := cache.Shared(rt)` e
 `Locker: cronjob.RedisLocker{Client: rdb}` + `Name` estável no
-`ScheduleConfig` (`cronjob.md` § Várias réplicas).
+`ScheduleConfig`, com `ScheduleJobCtx` (`cronjob.md` § Várias réplicas).
 
 ---
 

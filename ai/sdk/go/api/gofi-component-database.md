@@ -1,6 +1,6 @@
 # gofi/component/database
 
-`import "github.com/joaoprofile/gofi-sdk-go/gofi/component/database"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/gofi/component/database"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -79,7 +79,8 @@ func (c *Component) InsecureTransports(env *environment.Environment) []gofi.Inse
 ```
 
 InsecureTransports reports a primary or replica on a non-local host whose
-DATABASE_SSL_MODE does not verify the server. Injected pools are not checked.
+DATABASE_SSL_MODE does not verify the server, and an empty DATABASE_HOST: a
+local server is named explicitly. Injected pools are not checked.
 
 ### Component.Name
 

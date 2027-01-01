@@ -1,21 +1,10 @@
 # iam/middleware
 
-`import "github.com/joaoprofile/gofi-sdk-go/iam/middleware"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/iam/middleware"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
 ## Funções
-
-### middleware.AuthInterceptor
-
-```go
-func AuthInterceptor(svc *core.IAMService, opts ...GRPCOption) grpc.UnaryServerInterceptor
-```
-
-AuthInterceptor is the gRPC equivalent of AuthMiddleware for unary RPCs.
-Validates the token from the "authorization: Bearer" metadata entry.
-Injects the claims into the context for use in gRPC handlers.
-Only health checks are public unless opts add more (see WithPublicReflection).
 
 ### middleware.AuthMiddleware
 
@@ -26,14 +15,6 @@ func AuthMiddleware(svc *core.IAMService) func(http.Handler) http.Handler
 AuthMiddleware extracts and validates the Bearer token.
 On success, injects the validated claims into the context.
 On failure, responds with 401 and terminates the handler chain.
-
-### middleware.AuthStreamInterceptor
-
-```go
-func AuthStreamInterceptor(svc *core.IAMService, opts ...GRPCOption) grpc.StreamServerInterceptor
-```
-
-AuthStreamInterceptor is the gRPC equivalent of AuthMiddleware for streaming RPCs.
 
 ### middleware.ClaimsFromContext
 
@@ -60,6 +41,15 @@ func ClearRefreshCookie(w http.ResponseWriter, sec iamconfig.SecurityConfig)
 ```
 
 ClearRefreshCookie deletes the refresh token cookie (logout).
+
+### middleware.ContextWithClaims
+
+```go
+func ContextWithClaims(ctx context.Context, claims *types.Claims) context.Context
+```
+
+ContextWithClaims returns ctx carrying validated claims, for transports other
+than HTTP (see grpcauth). Never pass claims that ValidateToken did not return.
 
 ### middleware.IDPStateFromCookie
 
@@ -114,30 +104,4 @@ func TenantMiddleware(svc *core.IAMService) func(http.Handler) http.Handler
 TenantMiddleware verifies in the TenantPort whether the user still has access to the tenant in the claims.
 Ensures that access removal takes immediate effect without relying on token expiry.
 Must be chained after AuthMiddleware.
-
-## middleware.GRPCOption
-
-```go
-type GRPCOption func(*grpcOptions)
-```
-
-GRPCOption configures the auth interceptors.
-
-### middleware.WithPublicMethods
-
-```go
-func WithPublicMethods(prefixes ...string) GRPCOption
-```
-
-WithPublicMethods lets full method names with any of the prefixes through
-without a token (e.g. "/pkg.Service/Method" or "/pkg.Service/").
-
-### middleware.WithPublicReflection
-
-```go
-func WithPublicReflection() GRPCOption
-```
-
-WithPublicReflection lets server reflection through without a token. Off by
-default: reflection lists every service and method to anyone.
 

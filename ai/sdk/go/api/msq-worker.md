@@ -1,6 +1,6 @@
 # msq/worker
 
-`import "github.com/joaoprofile/gofi-sdk-go/msq/worker"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/msq/worker"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 

@@ -1,6 +1,6 @@
 # msq/types
 
-`import "github.com/joaoprofile/gofi-sdk-go/msq/types"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/msq/types"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -48,7 +48,26 @@ var (
 
 CloudEvents binary-mode bindings.
 
+```go
+var ErrPermanent = errors.New("msq: message can never be published")
+```
+
+ErrPermanent marks a send that fails because of the message itself (too
+large, not encodable): sending it again fails the same way. Providers wrap
+it; every other send error is worth a retry.
+
 ## Funções
+
+### types.EncodeEnvelope
+
+```go
+func EncodeEnvelope(m *Message) ([]byte, error)
+```
+
+EncodeEnvelope writes m as a JSON envelope. A Value that is not valid JSON
+(a foreign body on its way to a dead-letter topic) travels in base64 and
+DecodeEnvelope restores it; consumers older than this encoding read it as a
+JSON string. An error wraps ErrPermanent.
 
 ### types.StableID
 

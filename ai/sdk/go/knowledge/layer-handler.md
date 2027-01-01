@@ -1,7 +1,7 @@
 ---
 name: layer-handler
 description: Resumo da camada handler em Go — RouterHandler, PublicRoutes/PrivateRoutes, gate de permissão, parse, resposta, RespondError(w, r, appErr) e teste com stub
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [camada, handler, httpx, RouterHandler, PrivateRoutes, PublicRoutes, RespondError, RequirePermission, ParseRequestBody, BindQueryParamsToStruct, stub]
 ---
 
@@ -99,8 +99,8 @@ filter.TenantID = claims.TenantID // sempre depois do bind
   Atribua tenant **depois** do bind.
 - **Query:** nunca `strconv.Atoi(q.Get(...))`; bind em struct com tag `form`. O
   bind não roda as tags `validate`.
-- **`PrivateRoutes` só protege** com `UseAuth` registrado **antes** de
-  `Handlers` no bootstrap. Rota sem login é decisão da spec; handler de rota
+- **`PrivateRoutes` exige `UseAuth`**, registrado **antes** de `Handlers` no
+  bootstrap: sem ele o servidor não sobe. Rota sem login é decisão da spec; handler de rota
   pública não lê claims.
 - **Público + privado no mesmo handler:** `append(public, private...)`.
 - **Path param** de UUID de `tenant`/`user`: valide com `uuid.Parse` e responda

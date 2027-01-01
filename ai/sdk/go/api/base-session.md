@@ -1,6 +1,6 @@
 # base/session
 
-`import "github.com/joaoprofile/gofi-sdk-go/base/session"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/base/session"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -39,10 +39,15 @@ func GenerateSessionID() string
 func NewKey(prefix string, parts ...any) string
 ```
 
+NewKey builds a short key from prefix and parts. Parts are joined with "|"
+before hashing, so NewKey(p, "a|b") equals NewKey(p, "a", "b"): do not pass
+user input that may contain "|".
+
 ## session.Config
 
 ```go
 type Config struct {
+	// TTL is how long an entry lives. Default: 10 min.
 	TTL    time.Duration
 	Prefix string
 	// LockTTL bounds how long a lock is held if its owner never releases it;
@@ -104,7 +109,8 @@ func NewRedisDriver(client redis.UniversalClient, ttl time.Duration) Driver
 
 NewRedisDriver returns a Driver backed by the given Redis client.
 ttl is used as the fallback when an Entry has already expired at save time
-or when acquiring a lock with ttl=0.
+or when acquiring a lock with ttl=0. Default: 10 min, so no key is ever
+stored without expiry.
 
 ## session.Entry
 
@@ -306,7 +312,8 @@ Force overwrites any existing entry under key with fresh data.
 func (s *Session) Get(ctx context.Context, key string) (*Entry, error)
 ```
 
-Get retrieves an entry by key without creating one (no lock needed).
+Get retrieves an entry by key without creating one (no lock needed). It
+returns nil when there is none or it expired, even if the driver still has it.
 
 ### Session.IsLocked
 

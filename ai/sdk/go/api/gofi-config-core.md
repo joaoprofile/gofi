@@ -1,6 +1,6 @@
 # gofi/config/core
 
-`import "github.com/joaoprofile/gofi-sdk-go/gofi/config/core"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/gofi/config/core"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -18,6 +18,7 @@ const (
 	ResourceMessaging = "messaging"
 	ResourceOTLP      = "otlp"
 	ResourceBucket    = "bucket"
+	ResourceMail      = "mail"
 	// ResourceTLS is TLS_INSECURE_SKIP_VERIFY on http.DefaultTransport.
 	ResourceTLS = "tls"
 	// ResourceHTTP is the HTTP server served without TLS.
@@ -157,6 +158,6 @@ func InsecureTransports(env *environment.Environment) []InsecureTransport
 ```
 
 InsecureTransports reports the process-wide settings that disable TLS
-verification or send data in plaintext: TLS_INSECURE_SKIP_VERIFY and an
-S3-compatible bucket endpoint over http. Components report their own.
+verification or send data in plaintext: TLS_INSECURE_SKIP_VERIFY, a bucket
+endpoint over http and MAIL_ENCRYPTION=none. Components report their own.
 

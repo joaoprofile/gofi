@@ -1,6 +1,6 @@
 # sqln/driver/postgres
 
-`import "github.com/joaoprofile/gofi-sdk-go/sqln/driver/postgres"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/sqln/driver/postgres"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -29,7 +29,7 @@ func (Driver) DSN(s connection.Settings) string
 
 DSN builds a key-value connection string with every value quoted, so no
 value can add keys. sslmode is s.EffectiveSSLMode(): verify-full unless the
-host is local. StatementTimeout becomes the statement_timeout runtime
+host is local; an empty host is localhost. StatementTimeout becomes the statement_timeout runtime
 parameter (not accepted by PgBouncer in transaction mode).
 
 ### Driver.Dialect
@@ -115,6 +115,20 @@ COUNT(*) rather than COUNT(tb.*): both count the same rows (an all-NULL row
 included), but naming the composite row forces the planner to materialize it,
 and it then gives up eliminating the unique-key LEFT JOINs nothing projects.
 
+### PostgresDialect.BuildKeyPagination
+
+```go
+func (d PostgresDialect) BuildKeyPagination(query, keyQuery, keyColumn, order string, limit uint16, offset uint64) string
+```
+
+BuildKeyPagination reads the page's keys into one array (the CTE is read
+twice, so it is computed once) and filters query by it with = ANY: a
+restriction on the key column reaches the index of the key's table however
+many joins query has, where a join against the keys would be planned after
+them once query passes join_collapse_limit. The array goes through
+ARRAY(SELECT unnest(...)) because = ANY (subquery) compares the key with
+each row of the subquery, and that row is the whole array.
+
 ### PostgresDialect.BuildPagination
 
 ```go
@@ -139,14 +153,24 @@ func (PostgresDialect) NotLike(field string, param string) string
 func (PostgresDialect) Param(index int) string
 ```
 
+### PostgresDialect.ScopedTextCandidates
+
+```go
+func (PostgresDialect) ScopedTextCandidates(idx *driver.TextIndex, scope, key string, bind func(any) string) string
+```
+
+ScopedTextCandidates filters by scope inside the same index, which holds
+both columns through btree_gin.
+
 ### PostgresDialect.TextCandidates
 
 ```go
-func (PostgresDialect) TextCandidates(idx *driver.TextIndex, key string, bind func(any) string) string
+func (d PostgresDialect) TextCandidates(idx *driver.TextIndex, key string, bind func(any) string) string
 ```
 
 TextCandidates uses pg_trgm's % operator, served by the GIN trigram index
-(pg_trgm.similarity_threshold, 0.3 by default).
+(pg_trgm.similarity_threshold, 0.3 by default). On a scoped index it finds
+nothing: no entry has an empty scope.
 
 ### PostgresDialect.TextChecks
 
@@ -154,9 +178,11 @@ TextCandidates uses pg_trgm's % operator, served by the GIN trigram index
 func (PostgresDialect) TextChecks(idx *driver.TextIndex) []driver.TextCheck
 ```
 
-TextChecks requires the lexicon of Suggest; the configuration and the
-extensions are dependencies of the index or lexicon, which cannot exist
-without them.
+TextChecks requires the lexicon of Suggest, scoped like the index, and that the prefix
+configuration of PrefixLexemes reads words unstemmed: it is created only
+when missing, so one made otherwise under its name would be kept. The
+configurations and the extensions are dependencies of the index or
+lexicon, which cannot exist without them.
 
 ### PostgresDialect.TextHighlight
 
@@ -167,6 +193,8 @@ func (d PostgresDialect) TextHighlight(idx *driver.TextIndex, qualifier, column 
 TextHighlight uses ts_headline with the index configuration, so it marks
 what the search matches: stems ("cafés" for "cafe") and folded accents.
 PostgreSQL evaluates it after ORDER BY … LIMIT: only the page pays for it.
+The text is read with the stems only: on a PrefixLexemes index, a prefix
+longer than the stem of the word it starts is not marked.
 
 ### PostgresDialect.TextIndexDDL
 
@@ -176,9 +204,11 @@ func (PostgresDialect) TextIndexDDL(idx *driver.TextIndex, comment string) ([]dr
 
 TextIndexDDL creates, for Unaccent, the extension and a configuration
 copied from the language whose words pass through unaccent before the
-stemmer; the configuration is shared and kept on down. A Concurrently
-index is built in an isolated step: CREATE INDEX CONCURRENTLY cannot run
-inside a transaction block, so its comment follows in a step of its own.
+stemmer; for PrefixLexemes, the configuration of the unstemmed words; for
+Scope, the btree_gin extension. The extensions and configurations are
+shared and kept on down. A Concurrently index is built in an isolated
+step: CREATE INDEX CONCURRENTLY cannot run inside a transaction block, so
+its comment follows in a step of its own.
 
 ### PostgresDialect.TextIndexLookup
 

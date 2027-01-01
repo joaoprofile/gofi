@@ -1,7 +1,7 @@
 ---
 name: database-connection
 description: Conexão SQL do sqln — componente database, DATABASE_*, registro de driver por import, réplica de leitura, IAM (rdsauth)
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [sqln, connection, database, DATABASE_DRIVER, driver, postgres, replica, rdsauth, pool]
 ---
 
@@ -43,7 +43,7 @@ svc, err := gofi.New("{servico}").
 | Variável | Uso |
 |---|---|
 | `DATABASE_DRIVER` | driver registrado (default `postgres`) |
-| `DATABASE_HOST` / `DATABASE_PORT` / `DATABASE_NAME` / `DATABASE_USER` / `DATABASE_PASSWORD` | DSN montado pelo driver (`Driver.DSN`) |
+| `DATABASE_HOST` / `DATABASE_PORT` / `DATABASE_NAME` / `DATABASE_USER` / `DATABASE_PASSWORD` | DSN montado pelo driver (`Driver.DSN`); host vazio = `localhost`, recusado em `stage`/`prod` |
 | `DATABASE_SSL_MODE` | postgres: vazio vira `disable` |
 | `DATABASE_MAX_OPEN_CONNS` / `DATABASE_MAX_IDLE_CONNS` / `DATABASE_MAX_LIFETIME` / `DATABASE_MAX_IDLE_TIME` | pool (`connection.PoolConfig`) |
 | `DATABASE_READ_HOST` / `DATABASE_READ_PORT` | réplica de leitura (opcional) |

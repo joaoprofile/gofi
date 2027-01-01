@@ -1,6 +1,6 @@
 # msq/provider/kafka
 
-`import "github.com/joaoprofile/gofi-sdk-go/msq/provider/kafka"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/msq/provider/kafka"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -82,6 +82,12 @@ type Config struct {
 	// records on a leader failover.
 	Acks     string
 	ClientID string
+	// MaxMessageBytes is the largest record the producer sends, headers
+	// included; zero means 1 MiB. Raise it together with the topics'
+	// max.message.bytes when they accept larger records: a dead letter is the
+	// original plus a few headers, and one that does not fit is rejected at
+	// the delivery limit.
+	MaxMessageBytes int
 	// Topics lists topics to be created idempotently when Setup is called.
 	Topics []TopicConfig
 }

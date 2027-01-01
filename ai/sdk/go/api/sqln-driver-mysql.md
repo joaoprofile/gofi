@@ -1,10 +1,17 @@
 # sqln/driver/mysql
 
-`import "github.com/joaoprofile/gofi-sdk-go/sqln/driver/mysql"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/sqln/driver/mysql"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
 ## Variáveis
+
+```go
+var ErrCodeColumn = errors.New("mysql: a FULLTEXT index cannot index the pieces of a column; drop Code")
+```
+
+ErrCodeColumn reports a full-text index with a Code column: a FULLTEXT
+index holds the column as written and cannot index its pieces.
 
 ```go
 var ErrConcurrentIndex = errors.New("mysql: a FULLTEXT index cannot be added without blocking writes; schedule the migration or drop Concurrently")
@@ -12,6 +19,13 @@ var ErrConcurrentIndex = errors.New("mysql: a FULLTEXT index cannot be added wit
 
 ErrConcurrentIndex reports a full-text index asked to build without
 blocking writes, which InnoDB cannot do.
+
+```go
+var ErrScopedIndex = errors.New("mysql: a FULLTEXT index cannot include other columns; drop Scope")
+```
+
+ErrScopedIndex reports a full-text index with Scope columns: a FULLTEXT
+index holds only the searched text columns.
 
 ## mysql.Driver
 

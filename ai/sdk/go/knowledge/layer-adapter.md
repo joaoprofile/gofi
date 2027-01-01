@@ -1,7 +1,7 @@
 ---
 name: layer-adapter
 description: Resumo da camada adapter em Go — ports do IAM, implementação única ou bridge/factory, adapter HTTP sobre netx/httpx, classificação de erro e regras de dependência
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [camada, adapter, port, UserPort, TenantPort, SessionPort, bridge, factory, httpx, NewRequest, RegisterExternalError, classifier, composition root]
 ---
 

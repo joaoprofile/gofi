@@ -1,6 +1,6 @@
 # iam/provider/redis
 
-`import "github.com/joaoprofile/gofi-sdk-go/iam/provider/redis"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/iam/provider/redis"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -44,7 +44,9 @@ type LoginThrottler struct {
 
 LoginThrottler implements port.LoginThrottler with Redis: a sliding window
 (sorted set of failure times) per email and per IP, and a lockout key set
-once a limit is reached. Shared by every instance.
+once a limit is reached. Shared by every instance. Attempts in progress count
+towards the limits, so a burst of parallel guesses gets no more tries than the
+same guesses in sequence.
 
 ### redis.NewLoginThrottler
 
@@ -60,7 +62,9 @@ NewLoginThrottler builds a Redis LoginThrottler.
 func (t *LoginThrottler) Allow(ctx context.Context, a port.LoginAttempt) error
 ```
 
-Allow returns core.ErrTooManyAttempts while the email or the IP is locked out.
+Allow returns core.ErrTooManyAttempts while the email or the IP is locked out
+or has as many attempts in progress as it has failures left. It reserves the
+attempt when it has an ID; a reservation never settled holds its slot for a Window.
 
 ### LoginThrottler.Failure
 
@@ -69,6 +73,14 @@ func (t *LoginThrottler) Failure(ctx context.Context, a port.LoginAttempt) error
 ```
 
 Failure counts a failed attempt for the email and the IP.
+
+### LoginThrottler.Release
+
+```go
+func (t *LoginThrottler) Release(ctx context.Context, a port.LoginAttempt) error
+```
+
+Release implements port.LoginReleaser: the attempt ended without a verdict.
 
 ### LoginThrottler.Success
 
@@ -138,6 +150,7 @@ func (p *Provider) Revoke(ctx context.Context, sessionID string) error
 ```
 
 Revoke invalidates a specific session by marking it as revoked and updating it in Redis.
+An already revoked session keeps its original revocation.
 
 ### Provider.RevokeAllForUser
 
@@ -155,8 +168,8 @@ session. Every failure is returned (joined); expired ids leave the index.
 func (p *Provider) RevokeIfActive(ctx context.Context, sessionID string) (bool, error)
 ```
 
-RevokeIfActive revokes the session with an optimistic WATCH/MULTI transaction,
-so only one of several concurrent refreshes can rotate it.
+RevokeIfActive revokes the session being rotated, so only one of several
+concurrent refreshes can rotate it.
 
 ### Provider.RevokedBefore
 

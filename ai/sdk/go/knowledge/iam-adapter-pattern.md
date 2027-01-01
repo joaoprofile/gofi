@@ -1,7 +1,7 @@
 ---
 name: iam-adapter-pattern
 description: Ports próprios do iam — quando sair do componente para iam.New, contrato do SessionPort sobre storage existente, AuthPort para provedor externo, TokenPort assimétrico
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [iam, adapter, port, SessionPort, SessionRevoker, AuthPort, TokenPort, UserPort, TenantPort, iam.New, FromService, jwt.NewProvider, sessão de domínio]
 ---
 
@@ -52,6 +52,9 @@ func buildIAM(users *adapter.UserAdapter, sessions port.SessionPort, rbac port.R
 - `iam.New` **não** deriva `TenantTicketSecret` (só `NewDefault`/componente
   derivam do `JWT_SECRET`). Sem ele, `AuthResult.Ticket` vem vazio e o passo
   `SelectTenant` fica sem prova de `Authenticate`. Defina-o.
+- `UserPort` com o banco fora do ar devolve `port.ErrUnavailable` (embrulhado ou
+  não), para a queda não contar como senha errada; **nunca** para senha
+  incorreta ou e-mail desconhecido.
 - `Session` é obrigatório (`core.ErrSessionPortRequired`); TTLs acima do teto
   falham na montagem.
 - Ports só são chamados em request. Se o adapter precisa de handle aberto por

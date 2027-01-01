@@ -1,6 +1,6 @@
 # gofi/component/httpserver
 
-`import "github.com/joaoprofile/gofi-sdk-go/gofi/component/httpserver"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/gofi/component/httpserver"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -21,7 +21,8 @@ ConfigFromEnv builds the httpx.WSConfig fields set by the environment:
   - HTTP_TLS_CLIENT_CA_FILE               → TLS.ClientCAFile (mTLS)
   - HTTP_TLS_CLIENT_AUTH                  → TLS.ClientAuth: none | request |
     require | verify_if_given | require_and_verify (default
-    require_and_verify with a client CA, none without)
+    require_and_verify with a client CA, none without; a client CA only
+    accepts the two verify modes)
   - HTTP_TRUSTED_PROXIES                  → TrustedProxies (CSV of CIDRs, or "private")
   - HTTP_MAX_CONCURRENT                   → StressControl.DefaultMaxConcurrent
   - HTTP_ALLOWED_ORIGINS (ALLOWED_ORIGINS as fallback) → AllowedOrigins (CSV)
@@ -137,6 +138,6 @@ Use adds global middleware, run on every route.
 func (c *Component) UseAuth(auth httpx.Middleware) *Component
 ```
 
-UseAuth sets the middleware run on private routes; routes added before it
-do not get it.
+UseAuth sets the middleware run on private routes, in any order with
+Handlers. Run fails when a private route has none.
 

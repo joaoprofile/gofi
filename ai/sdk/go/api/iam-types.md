@@ -1,8 +1,19 @@
 # iam/types
 
-`import "github.com/joaoprofile/gofi-sdk-go/iam/types"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/iam/types"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
+
+## Constantes
+
+```go
+const (
+	RevokeReasonRotation = "rotation" // replaced by a refresh
+	RevokeReasonEnded    = "ended"    // logout, logout-all or deactivated user
+)
+```
+
+Values of Session.RevokeReason.
 
 ## types.Claims
 
@@ -160,6 +171,12 @@ type Session struct {
 	Revoked   bool
 	RevokedAt *time.Time
 	RevokedBy string // "user", "admin", "system", "token_rotation"
+
+	// RevokeReason tells a rotated session from one that simply ended: only the
+	// refresh token of a rotated one is theft when it comes back. Empty (a store
+	// that does not set it, or a session revoked before the field existed) is
+	// treated as rotated.
+	RevokeReason string `json:"revoke_reason,omitempty"`
 
 	// Audit context metadata.
 	IPAddress string

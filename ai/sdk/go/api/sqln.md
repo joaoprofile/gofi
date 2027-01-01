@@ -1,6 +1,6 @@
 # sqln
 
-`import "github.com/joaoprofile/gofi-sdk-go/sqln"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/sqln"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -41,6 +41,7 @@ const (
 	ErrMsgMigration            string = "an error occurred when validate database migrations: %v"
 	ErrPageIsEmpty             string = "page is empty, please create a pageable query"
 	ErrMsgStmClose             string = "failed to close statement: %v\n"
+	ErrMsgInvalidPageKey       string = "invalid page key column %q: a plain column name of the page query's output"
 )
 ```
 
@@ -185,6 +186,10 @@ func FindFromCriteria[T any](ctx context.Context, q *criteria.Query) *manager[T]
 ```go
 func FindWithFilter[T any](ctx context.Context, params *QueryParam) *manager[T]
 ```
+
+FindWithFilter runs a query built by BuildQuery. A paged query
+(WithPage) orders by params.Order, the relevance of a search, before the
+page's sort.
 
 ### sqln.InstanceRedis
 
@@ -477,6 +482,15 @@ func Match(s FullTextSearch) Predicate
 ```
 
 Match produces the full-text condition of s on its index (see criteria.Match).
+
+### sqln.MatchOrEqual
+
+```go
+func MatchOrEqual(s FullTextSearch, columns []string, values []string) Predicate
+```
+
+MatchOrEqual is Match(s), also true where any of columns equals one of
+values (see criteria.MatchOrEqual).
 
 ## sqln.Query
 

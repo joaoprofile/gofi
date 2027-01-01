@@ -1,7 +1,7 @@
 ---
 name: qa-checklist
 description: Checklist de auditoria Go do gofi-qa contra o SDK v0.2.4 — ciclo de vida por componentes, Config tipado, secret://, UTC, sqln com allowlist, netx, iam, msq e observabilidade
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [qa, auditoria, checklist, gofi.New, componentes, config, secret, timezone, sqln, filtro-dinamico, httpx, grpcx, iam, msq, observabilidade]
 ---
 
@@ -239,8 +239,8 @@ Ver `http-auth-middleware.md`.
   middleware). Assinatura antiga `RespondError(w, appErr)`: **BLOCKER** (não
   compila); status escolhido à mão para um `AppError`: **MINOR**
 - [ ] **`Use`/`UseAuth` antes de `Handlers`** e rota autenticada em
-  `httpx.PrivateRoutes`. Rota privada registrada antes do `UseAuth` (ou sem
-  `UseAuth`) fica **sem** autenticação: **BLOCKER** — `gofi show` do `main`
+  `httpx.PrivateRoutes`. Rota privada sem `UseAuth`: o servidor não sobe (até
+  o SDK v0.2.x, ficava **sem** autenticação): **BLOCKER** — `gofi show` do `main`
 - [ ] `WSConfig` explícito no que o endpoint pede: `AllowedOrigins` com as
   origens da spec (o componente não aplica `ALLOWED_ORIGINS` sozinho: o `main`
   passa `Environment.HTTP().AllowedOrigins` ou o valor do `Config`), `MaxBodyBytes` + `ReadTimeout`/`WriteTimeout` para upload,

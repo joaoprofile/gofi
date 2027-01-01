@@ -1,7 +1,7 @@
 ---
 name: handler-boilerplate
 description: Esqueleto do handler Go sobre netx/httpx — RouterHandler, PublicRoutes/PrivateRoutes, parse de body/query/path, resposta e RespondError(w, r, appErr)
-sdk: v0.2.18
+sdk: v0.3.0
 ---
 
 # Boilerplate — Handler
@@ -145,8 +145,8 @@ func (h *EntityHandler) Handlers() []*httpx.Route {
 }
 ```
 
-`PrivateRoutes` só protege se o `UseAuth` foi registrado **antes** de
-`Handlers` (`http-server.md`). Rota sem login é decisão da spec, não default;
+`PrivateRoutes` exige `UseAuth`, registrado **antes** de `Handlers`: sem ele
+o servidor não sobe (`http-server.md`). Rota sem login é decisão da spec, não default;
 handler de rota pública não lê claims.
 
 ## Filtro Dinâmico — getSchema + getDynamicQuery

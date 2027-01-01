@@ -1,7 +1,7 @@
 ---
 name: cronjob
 description: Agendamento com base/cronjob — ScheduleJob por intervalo ou horário fixo, fuso explícito, panics de config, Locker para rodar em uma réplica, WorkerPool
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [cronjob, ScheduleJob, ScheduleConfig, Fixed, Interval, LocationName, Weekdays, Locker, RedisLocker, JobHandle, WorkerPool, JobGenerator, cron, agendamento, réplica]
 ---
 
@@ -27,7 +27,7 @@ handle := cronjob.ScheduleJob(ctx, cronjob.ScheduleConfig{
 - Roda em goroutine própria até `ctx` ser cancelado ou `handle.Stop()`.
 - **Execução sequencial**: o próximo disparo espera o job atual terminar.
 - `job` é `func()` — **sem ctx**: feche sobre o ctx do dono e derive um
-  timeout por execução.
+  timeout por execução. `ScheduleJobCtx` recebe `func(context.Context) error`.
 - Panic dentro do job é recuperado, logado e marca o handle como
   `cronjob.JobFailed` — o agendamento continua.
 - `LocationName` vazio = `time.Local` (UTC por padrão no gofi — ver
@@ -72,7 +72,8 @@ por config para não saturar banco/broker no mesmo instante.
 Sem `Locker`, **cada réplica roda o job**. Job que não pode duplicar usa
 `cronjob.RedisLocker{Client: rdb}` + `Name` estável: cada disparo é disputado
 com `SET NX` e só uma réplica executa. Falha no lock **pula** a execução
-(perder um disparo é mais seguro que duplicar). O Redis vem do Build:
+(perder um disparo é mais seguro que duplicar). Use `ScheduleJobCtx` e honre o
+ctx: ele é cancelado antes de o lock expirar. O Redis vem do Build:
 `cache.Shared(rt)` dentro do `Start` do Runner.
 
 ## Lote em paralelo — `WorkerPool`

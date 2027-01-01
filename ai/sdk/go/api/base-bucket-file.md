@@ -1,6 +1,6 @@
 # base/bucket/file
 
-`import "github.com/joaoprofile/gofi-sdk-go/base/bucket/file"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/base/bucket/file"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -14,6 +14,9 @@ derived from the key extension.
 Folders are directories: a "path/" marker key creates one, an empty
 directory lists as its "path/" marker, and a non-empty one is implied by
 the keys below it.
+
+Names ending in ".tmp-" and a timestamp of 16 digits or more are reserved
+for the temporary files of Put: they are refused as keys and not listed.
 
 ## file.Manager
 

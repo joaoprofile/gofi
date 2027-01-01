@@ -1,6 +1,6 @@
 # gofi/component/grpcserver
 
-`import "github.com/joaoprofile/gofi-sdk-go/gofi/component/grpcserver"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/gofi/component/grpcserver"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -29,7 +29,8 @@ GRPC_TLS_* variable is set:
   - GRPC_TLS_CLIENT_CA_FILE                → client CAs (mTLS)
   - GRPC_TLS_CLIENT_AUTH                   → none | request | require |
     verify_if_given | require_and_verify (default require_and_verify with
-    a client CA, none without)
+    a client CA, none without; a client CA only accepts the two verify
+    modes)
 
 Invalid values are returned as errors, never panics.
 

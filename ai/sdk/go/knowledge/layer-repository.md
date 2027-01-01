@@ -1,7 +1,7 @@
 ---
 name: layer-repository
 description: Resumo da camada repository em Go — arquivo único, escrita por statement, leitura por sqln.Find*, conflito UNIQUE, transação, cache e erro puro
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [camada, repository, sqln, statement, criteria, FindFromCriteria, UniqueResult, PagedList, IsUniqueViolation, transaction, WithCache]
 ---
 

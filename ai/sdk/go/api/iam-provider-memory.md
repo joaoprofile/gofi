@@ -1,6 +1,6 @@
 # iam/provider/memory
 
-`import "github.com/joaoprofile/gofi-sdk-go/iam/provider/memory"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/iam/provider/memory"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -18,7 +18,8 @@ type LoginThrottler struct {
 
 LoginThrottler implements port.LoginThrottler in memory with a sliding
 window per email and per IP. Single instance only; use provider/redis with
-several instances.
+several instances. Attempts in progress count towards the limits, so a burst
+of parallel guesses gets no more tries than the same guesses in sequence.
 
 ### memory.NewLoginThrottler
 
@@ -34,7 +35,9 @@ NewLoginThrottler builds an in-memory LoginThrottler.
 func (t *LoginThrottler) Allow(_ context.Context, a port.LoginAttempt) error
 ```
 
-Allow returns core.ErrTooManyAttempts while the email or the IP is locked out.
+Allow returns core.ErrTooManyAttempts while the email or the IP is locked out
+or has as many attempts in progress as it has failures left. It reserves the
+attempt when it has an ID; a reservation never settled holds its slot for a Window.
 
 ### LoginThrottler.Failure
 
@@ -43,6 +46,14 @@ func (t *LoginThrottler) Failure(_ context.Context, a port.LoginAttempt) error
 ```
 
 Failure counts a failed attempt and locks the key once its limit is reached.
+
+### LoginThrottler.Release
+
+```go
+func (t *LoginThrottler) Release(_ context.Context, a port.LoginAttempt) error
+```
+
+Release implements port.LoginReleaser: the attempt ended without a verdict.
 
 ### LoginThrottler.Success
 
@@ -103,7 +114,8 @@ ListByUser returns the active sessions for the given user.
 func (p *Provider) Revoke(_ context.Context, sessionID string) error
 ```
 
-Revoke invalidates a session by marking it as revoked.
+Revoke invalidates a session by marking it as revoked. An already revoked
+session keeps its original revocation.
 
 ### Provider.RevokeAllForUser
 
@@ -120,7 +132,7 @@ cut-off (see RevokedBefore) that also covers sessions a concurrent refresh opens
 func (p *Provider) RevokeIfActive(_ context.Context, sessionID string) (bool, error)
 ```
 
-RevokeIfActive revokes the session unless it is already revoked.
+RevokeIfActive revokes the session being rotated unless it is already revoked.
 
 ### Provider.RevokedBefore
 

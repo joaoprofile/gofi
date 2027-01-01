@@ -1,6 +1,6 @@
 # sqln/filter
 
-`import "github.com/joaoprofile/gofi-sdk-go/sqln/filter"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/sqln/filter"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -63,6 +63,13 @@ const Between = driver.Between
 ```
 
 ```go
+const Relevance = "relevance"
+```
+
+Relevance is the sort field that orders a search by relevance, as an
+empty one does (see QueryParam.Order), unless the mapping has that name.
+
+```go
 const Search = driver.Search
 ```
 
@@ -112,11 +119,17 @@ type Field struct {
 	// Search maps the name to a full-text index, the only way the SEARCH
 	// condition is accepted. Column may stay empty for a search-only name.
 	Search *fts.Index `json:"-"`
-	// SearchMode reads the value; fts.Websearch by default.
+	// SearchMode reads the value; fts.Websearch by default, fts.Auto for a
+	// search box that reads operators only when the text uses them.
 	SearchMode fts.Mode `json:"-"`
 	// SearchOn is the alias of the index's table in the base query; empty
 	// leaves the indexed columns unqualified.
 	SearchOn string `json:"-"`
+	// SearchExact lists column references also compared by equality with a
+	// single-word value, as typed, upper-cased and lower-cased, so a code the
+	// full-text parser splits is still found (criteria.MatchOrEqual). An
+	// equality hit ranks first when the rows are ordered by relevance.
+	SearchExact []string `json:"-"`
 
 	// UI metadata, passed through untouched.
 	Label      string `json:"label,omitempty"`
@@ -183,7 +196,9 @@ FilterParams holds pagination and sorting parameters.
 
 ```go
 type Filters struct {
-	Tenant  any
+	// Tenant is set by the service, from the authenticated user: a request
+	// body never fills it.
+	Tenant  any           `json:"-"`
 	Params  *FilterParams `json:"params"`
 	Filters []*Filter     `json:"filters"`
 }
@@ -243,8 +258,9 @@ contract can change.
 func (m Mapping) SortColumn(field string) (string, error)
 ```
 
-SortColumn resolves a sort field through the mapping; an empty field
-returns "" (the caller's default applies).
+SortColumn resolves a sort field through the mapping; an empty field, or
+Relevance on a mapping with a search field, returns "" (the caller's
+default applies, behind the relevance order Build returns).
 
 ## filter.Option
 
@@ -287,6 +303,14 @@ type QueryParam struct {
 	// Indexes are the full-text indexes the filters search; sqln's
 	// FindWithFilter checks them before running the query.
 	Indexes []*fts.Index
+	// Order ranks the rows by the first SEARCH condition when the request
+	// sorts by Relevance or by nothing: ORDER BY expressions, each with its
+	// direction, rendered by the SDK (trusted SQL). They reuse placeholders
+	// of Params and bind nothing, so a count query built from the same
+	// filters keeps the same parameters. sqln's paged queries put them in
+	// front of the page's sort. Empty on dialects with positional
+	// placeholders (MySQL), where the rows keep the page's sort.
+	Order []string
 }
 ```
 
@@ -304,7 +328,8 @@ already binds, and the returned Params are args followed by the filter
 values. Any filter outside m, or otherwise invalid, rejects the whole set.
 A nil dialect uses the active global connection. Requests above the
 bounds (DefaultMaxFilters, DefaultMaxInValues, DefaultMaxLikeLength, or
-opts) are rejected with ErrInvalidFilter.
+opts) are rejected with ErrInvalidFilter. With a SEARCH condition and no
+sort field (or Relevance), Order ranks the rows by the first one.
 
 ## filter.SliceValue
 

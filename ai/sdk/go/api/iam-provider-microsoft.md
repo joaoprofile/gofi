@@ -1,6 +1,6 @@
 # iam/provider/microsoft
 
-`import "github.com/joaoprofile/gofi-sdk-go/iam/provider/microsoft"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/iam/provider/microsoft"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -37,6 +37,9 @@ type Config struct {
 
 	// AllowedTenants optionally restricts logins to these tenant IDs (tid claim).
 	AllowedTenants []string
+
+	// ExtraScopes beyond the minimum set (openid email profile).
+	ExtraScopes []string
 
 	// HTTPClient allows injecting a custom client useful for tests.
 	HTTPClient *http.Client

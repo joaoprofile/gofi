@@ -1,6 +1,6 @@
 # iam/provider/google
 
-`import "github.com/joaoprofile/gofi-sdk-go/iam/provider/google"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/iam/provider/google"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
@@ -26,6 +26,9 @@ type Config struct {
 	// HostedDomain restricts login to users from a specific Google Workspace domain.
 	// Leave empty to accept any Google account.
 	HostedDomain string
+
+	// ExtraScopes beyond the minimum set (openid email profile).
+	ExtraScopes []string
 
 	// HTTPClient allows injecting a custom client useful for tests.
 	HTTPClient *http.Client

@@ -1,7 +1,7 @@
 ---
 name: grpc
 description: gRPC entre serviços com netx/grpcx e o componente grpcserver — registro de serviços, TLS, token de serviço, AppError atravessando a fronteira, cliente com timeout e retry opt-in
-sdk: v0.2.18
+sdk: v0.3.0
 keywords: [grpc, grpcx, grpcserver, comunicação entre serviços, api interna, AppError, FromError, health, token de serviço, keepalive, round_robin]
 ---
 
@@ -44,7 +44,7 @@ svc, err := gofi.New("<service>").With(database.New(), httpserver.New(":8080"), 
   componentes.
 - Reflection desligado por padrão (`Reflection: true` só se a porta for privada).
 - TLS: `GRPC_TLS_CERT_FILE` / `GRPC_TLS_KEY_FILE` (+ `GRPC_TLS_CLIENT_CA_FILE` e
-  `GRPC_TLS_CLIENT_AUTH` para mTLS), com recarga do certificado. Sem TLS, prod/stage **avisa**;
+  `GRPC_TLS_CLIENT_AUTH` para mTLS: só `verify_if_given` ou `require_and_verify`), com recarga do certificado. Sem TLS, prod/stage **avisa**;
   `GRPC_REQUIRE_TLS=true` recusa o `Build`; `GOFI_ALLOW_INSECURE_TRANSPORT=grpc` rebaixa a aviso.
 
 ### Autenticação serviço a serviço
@@ -52,8 +52,9 @@ svc, err := gofi.New("<service>").With(database.New(), httpserver.New(":8080"), 
 `grpcx.AuthConfig{Validate: fn, PublicMethods: [...]}` — `fn(ctx, token)` valida o bearer de
 `authorization` e devolve o contexto do handler (com a identidade do chamador). Qualquer erro vira
 `Unauthenticated` com mensagem genérica; o erro do validador **nunca** vai ao chamador. Health é
-sempre público; reflection só se listado em `PublicMethods`. Para usuários finais com sessão, use os
-interceptors de `iam/middleware` em `UnaryInterceptors`.
+sempre público; reflection só se listado em `PublicMethods`. Cada entrada casa **exatamente**
+(`/pkg.Service/Method`); só terminada em `/` ou `.` abre o serviço ou o pacote inteiro. Para usuários
+finais com sessão, use `grpcauth.AuthInterceptor(svc)` (`iam/middleware/grpcauth`) em `UnaryInterceptors`.
 
 ## Erros — `AppError` dos dois lados
 

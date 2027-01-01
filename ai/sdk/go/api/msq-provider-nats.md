@@ -1,12 +1,12 @@
 # msq/provider/nats
 
-`import "github.com/joaoprofile/gofi-sdk-go/msq/provider/nats"` · SDK gofi/v0.2.18 (c5413b9)
+`import "github.com/joaoprofile/gofi-sdk-go/msq/provider/nats"` · SDK gofi/v0.3.0 (48dc2c1)
 
 > Gerado do código-fonte do SDK — não edite. Regenere com `gofi update sdk`.
 
 Package nats implements port.Broker for NATS JetStream: persistent
 subjects, durable consumer groups, explicit acks and redelivery. Messages
-use CloudEvents binary mode and the message Id as the JetStream
+use CloudEvents binary mode; subject and message Id form the JetStream
 de-duplication id.
 
 ## nats.Broker
@@ -86,7 +86,8 @@ type Config struct {
 ```
 
 Config configures the connection and the streams created on demand.
-Printing or logging it redacts the token and password.
+Printing or logging it redacts the token, the password and the credentials
+in URL.
 
 ### Config.GoString
 
